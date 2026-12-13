@@ -14,6 +14,7 @@ import android.webkit.WebChromeClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import com.museai.container.ui.AccountSwitcherScreen
 import com.museai.container.ui.AddAccountSheet
 import com.museai.container.ui.CardSoundEffects
 import com.museai.container.ui.DailyActivityPoint
+import com.museai.container.ui.GroupRoomPage
 import com.museai.container.ui.HomeTab
 import com.museai.container.ui.HomeTelemetry
 import com.museai.container.ui.MuseAccount
@@ -53,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
     private lateinit var telemetryCollector: TelemetryCollector
     private lateinit var backgroundWebViewHost: FrameLayout
+    private lateinit var groupRoom: GroupRoom
     private val webViewManager = MuseWebViewManager()
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
@@ -104,6 +107,8 @@ class MainActivity : ComponentActivity() {
     private var warmAccountIds by mutableStateOf<Set<String>>(emptySet())
     private var webViewRenderEpoch by mutableIntStateOf(0)
     private var sessionStartElapsedMs: Long = 0L
+    private var lastHomeBackPressedMs: Long = 0L
+    private lateinit var spaceWebViewBridge: SpaceWebViewBridge
 
     private var installedVersion by mutableStateOf("1.3.3")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
@@ -130,7 +135,15 @@ class MainActivity : ComponentActivity() {
         }.apply {
             isClickable = false
             isFocusable = false
+            isFocusableInTouchMode = false
+            descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
+        spaceWebViewBridge = SpaceWebViewBridge(::prepareAccountWebViewForSpace)
+        groupRoom = GroupRoom(
+            scope = lifecycleScope,
+            spaceClient = CloudflareSpaceClient(this),
+            webBridge = spaceWebViewBridge
+        )
         accounts = accountRepository.loadAccounts()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         installedVersion = GitHubUpdateManager.getInstalledVersionName(this)
@@ -158,10 +171,14 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(activeAccountId, selectedHomeTab) {
                     configureSystemBars(isHome = activeAccountId == null, homeTab = selectedHomeTab)
                     if (activeAccountId == null) {
-                        val isTelemetryTab = selectedHomeTab == HomeTab.MONITOR || selectedHomeTab == HomeTab.SESSIONS
+                        val isTelemetryTab = selectedHomeTab == HomeTab.MONITOR
                         refreshTelemetry(probeNetwork = telemetry.museOnline == null, checkCookies = true)
+                        if (selectedHomeTab == HomeTab.GROUP_ROOM) {
+                            refreshGroupRoom()
+                            warmGroupRoomAgents()
+                        }
                         if (isTelemetryTab) {
-                            while (activeAccountId == null && (selectedHomeTab == HomeTab.MONITOR || selectedHomeTab == HomeTab.SESSIONS)) {
+                            while (activeAccountId == null && selectedHomeTab == HomeTab.MONITOR) {
                                 delay(5000L)
                                 refreshTelemetry(probeNetwork = false, checkCookies = false)
                             }
@@ -170,17 +187,61 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Full-size invisible host behind UI keeps background warm WebViews alive with zero layout reflow
+                    // Full-size 1%-alpha host behind opaque Home UI keeps Chromium compositing & SSE streams awake at full speed
                     AndroidView(
                         factory = { backgroundWebViewHost },
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(0f)
+                            .alpha(0.01f)
                     )
 
                     if (activeAccount == null) {
+                    BackHandler {
+                        when {
+                            showAddSheet -> showAddSheet = false
+                            selectedHomeTab == HomeTab.GROUP_ROOM && groupRoom.replyingTo != null -> {
+                                groupRoom.clearReplyTarget()
+                            }
+                            selectedHomeTab == HomeTab.GROUP_ROOM && groupRoom.activeMentionQuery() != null -> {
+                                groupRoom.dismissMentionQuery()
+                            }
+                            selectedHomeTab != HomeTab.ACCOUNTS -> {
+                                selectedHomeTab = HomeTab.ACCOUNTS
+                            }
+                            groupRoom.activeDispatchAccountIds.isNotEmpty() -> {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Berjalan di latar agar balasan Muse tetap masuk",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                moveTaskToBack(true)
+                            }
+                            else -> {
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastHomeBackPressedMs <= 2000L) {
+                                    moveTaskToBack(true)
+                                } else {
+                                    lastHomeBackPressedMs = now
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Tekan kembali sekali lagi untuk keluar",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+
                     AccountSwitcherScreen(
                         accounts = accounts,
+                        groupRoomContent = {
+                            GroupRoomPage(
+                                room = groupRoom,
+                                warmAccountIds = warmAccountIds,
+                                onOpenAccount = ::openAccount,
+                                onWakeAccount = ::warmGroupRoomAgent
+                            )
+                        },
                         selectedHomeTab = selectedHomeTab,
                         selectedFilter = selectedFilter,
                         telemetry = telemetry,
@@ -286,7 +347,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onIncomingMessage = { _ ->
                                     val isForegroundAccount = activeAccountId == account.id
-                                    if (!isForegroundAccount) {
+                                    if (!isForegroundAccount && !groupRoom.isDispatchingAccount(account.id)) {
                                         // Show in-app message icon badge only (no OS status-bar notification)
                                         updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
                                     }
@@ -349,6 +410,10 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val currentId = activeAccountId
         webViewManager.resumeAllWarmWebViews()
+        if (groupRoom.activeDispatchAccountIds.isNotEmpty()) {
+            webViewManager.nudgeWarmWebViews(groupRoom.activeDispatchAccountIds)
+            groupRoom.refreshNow()
+        }
         if (currentId != null) {
             if (sessionStartElapsedMs == 0L) {
                 sessionStartElapsedMs = SystemClock.elapsedRealtime()
@@ -362,8 +427,86 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
-        webViewManager.pauseAllWebViews()
+        // Keep active Muse Space dispatch WebViews running across brief minimizes
+        webViewManager.pauseAllWebViews(exceptIds = groupRoom.activeDispatchAccountIds)
         super.onPause()
+    }
+
+    private fun refreshGroupRoom() {
+        val cookies = webViewManager.accountsWithCookies(accounts.map { it.id })
+        cookieAccountIds = cookies
+        groupRoom.syncAccounts(accounts, cookies)
+    }
+
+    private fun warmGroupRoomAgents() {
+        lifecycleScope.launch {
+            spaceWebViewBridge.warmAccounts(groupRoom.members)
+            warmAccountIds = webViewManager.warmAccountIds
+        }
+    }
+
+    private fun warmGroupRoomAgent(account: MuseAccount) {
+        val member = groupRoom.members.firstOrNull { it.account.id == account.id } ?: return
+        if (!member.hasSavedCookie) return
+        lifecycleScope.launch {
+            spaceWebViewBridge.warmAccounts(listOf(member))
+            warmAccountIds = webViewManager.warmAccountIds
+        }
+    }
+
+    private fun prepareAccountWebViewForSpace(account: MuseAccount): android.webkit.WebView {
+        webViewManager.setAccountEventCallbacks(
+            accountId = account.id,
+            onIdentityDetected = { name ->
+                updateAccountField(account.id) { it.copy(detectedName = name) }
+            },
+            onSessionStatus = { vmState, vmName, expired ->
+                updateAccountField(account.id) {
+                    it.copy(
+                        vmState = vmState ?: it.vmState,
+                        vmName = vmName ?: it.vmName,
+                        sessionExpired = expired
+                    )
+                }
+            },
+            onIncomingMessage = { _ ->
+                if (activeAccountId != account.id && !groupRoom.isDispatchingAccount(account.id)) {
+                    updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
+                }
+            },
+            onApprovalsUpdated = { count ->
+                updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
+            },
+            onScheduledTasksUpdated = { tasks ->
+                updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
+            }
+        )
+
+        val webView = webViewManager.getOrCreateWebView(
+            context = this,
+            account = account,
+            onProgressChanged = {},
+            onUsageCaptured = { captured, isManual ->
+                handleUsageCaptured(account.id, captured, showToast = isManual)
+            },
+            onUsageSyncFailed = {},
+            onRendererGone = {
+                warmAccountIds = webViewManager.warmAccountIds
+            },
+            onShowFileChooser = ::launchFileChooser,
+            forBackground = activeAccountId != account.id
+        )
+        warmAccountIds = webViewManager.warmAccountIds
+
+        if (activeAccountId != account.id) {
+            webViewManager.attachToBackgroundHost(account.id, backgroundWebViewHost)
+        }
+        webView.resumeTimers()
+        webView.onResume()
+        if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
+            webView.loadUrl(webViewManager.getSavedOrDefaultUrl(this, account))
+        }
+        return webView
     }
 
     private fun refreshTelemetry(probeNetwork: Boolean, checkCookies: Boolean = true) {
@@ -376,6 +519,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 cookieAccountIds
             }
+            groupRoom.syncAccounts(accounts, detectedCookies)
             if (checkCookies) {
                 dailyActivity = accountRepository.loadRecentDailyActivity()
             }
@@ -532,10 +676,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resetAccountSession(account: MuseAccount) {
+        groupRoom.invalidate(account.id)
         if (activeAccountId == account.id) {
             flushActiveSessionDuration()
             activeAccountId = null
         }
+        webViewManager.clearSavedUrl(this, account.id)
         webViewManager.resetOrDeleteProfile(account.id)
         warmAccountIds = webViewManager.warmAccountIds
         val updated = accounts.map { item ->
@@ -591,11 +737,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteAccount(account: MuseAccount) {
+        groupRoom.invalidate(account.id)
         if (activeAccountId == account.id) {
             sessionStartElapsedMs = 0L
             activeAccountId = null
         }
         accountRepository.deleteAvatarImage(account.avatarPath)
+        webViewManager.clearSavedUrl(this, account.id)
         webViewManager.resetOrDeleteProfile(account.id)
         warmAccountIds = webViewManager.warmAccountIds
         val updated = accounts.filterNot { it.id == account.id }

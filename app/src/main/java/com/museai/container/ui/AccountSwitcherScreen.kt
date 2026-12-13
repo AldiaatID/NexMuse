@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NorthEast
@@ -116,6 +117,7 @@ private fun cardGradientColors(accentId: String): Pair<Color, Color> = when (Acc
 @Composable
 fun AccountSwitcherScreen(
     accounts: List<MuseAccount>,
+    groupRoomContent: @Composable () -> Unit,
     selectedHomeTab: HomeTab,
     selectedFilter: AccountFilter,
     telemetry: HomeTelemetry,
@@ -195,24 +197,17 @@ fun AccountSwitcherScreen(
                         telemetry = telemetry,
                         dailyActivity = dailyActivity,
                         warmAccountIds = warmAccountIds,
-                        onRefreshTelemetry = onRefreshTelemetry,
-                        onAddAccountClick = onAddAccountClick,
-                        onOpenAccount = onOpenAccount,
-                        onSyncAccountQuota = onSyncAccountQuota
-                    )
-
-                    HomeTab.SESSIONS -> SessionsPage(
-                        accounts = accounts,
-                        telemetry = telemetry,
-                        warmAccountIds = warmAccountIds,
                         cookieAccountIds = cookieAccountIds,
                         onRefreshTelemetry = onRefreshTelemetry,
                         onAddAccountClick = onAddAccountClick,
                         onOpenAccount = onOpenAccount,
+                        onSyncAccountQuota = onSyncAccountQuota,
                         onCloseWarmTab = onCloseWarmTab,
                         onCloseAllWarmTabs = onCloseAllWarmTabs,
                         onResetSession = { resettingAccount = it }
                     )
+
+                    HomeTab.GROUP_ROOM -> groupRoomContent()
 
                     HomeTab.SETTINGS -> SettingsPage(
                         installedVersion = installedVersion,
@@ -1609,10 +1604,10 @@ private fun EditorialBottomNavBar(
             }
 
             BottomNavIconItem(
-                icon = Icons.Rounded.Memory,
-                label = "Sesi",
-                selected = selectedTab == HomeTab.SESSIONS,
-                onClick = { onTabSelected(HomeTab.SESSIONS) }
+                icon = Icons.Rounded.Groups,
+                label = "Grup",
+                selected = selectedTab == HomeTab.GROUP_ROOM,
+                onClick = { onTabSelected(HomeTab.GROUP_ROOM) }
             )
             BottomNavIconItem(
                 icon = Icons.Rounded.Settings,

@@ -12,11 +12,11 @@
   </p>
 
   <p>
-    <a href="https://github.com/peraja/muse-multi/releases/download/v1.3.2/MuseMulti-v1.3.2.apk">
-      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.3.2_%E2%80%A2_~16_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.3.2" />
+    <a href="https://github.com/peraja/muse-multi/releases/download/v1.4.0/MuseMulti-v1.4.0.apk">
+      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.4.0_%E2%80%A2_~1.8_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.4.0" />
     </a>
     &nbsp;
-    <a href="https://github.com/peraja/muse-multi/releases/tag/v1.3.2">
+    <a href="https://github.com/peraja/muse-multi/releases/tag/v1.4.0">
       <img src="https://img.shields.io/badge/HALAMAN_RELEASES-CHANGELOG-1F2328?style=for-the-badge&logo=github&labelColor=555860" alt="Halaman Releases" />
     </a>
   </p>
@@ -43,11 +43,11 @@
 
 Unduh file installer langsung tanpa perlu build ulang:
 
-- **Direct APK (`v1.3.2`)**: [MuseMulti-v1.3.2.apk](https://github.com/peraja/muse-multi/releases/download/v1.3.2/MuseMulti-v1.3.2.apk) (~16 MB)
+- **Direct APK (`v1.4.0` Universal)**: [MuseMulti-v1.4.0.apk](https://github.com/peraja/muse-multi/releases/download/v1.4.0/MuseMulti-v1.4.0.apk) (~1.8 MB, mendukung `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`)
 - **Semua Rilis & Catatan Perubahan**: [GitHub Releases](https://github.com/peraja/muse-multi/releases)
 
 ### Langkah Pemasangan
-1. Unduh file **`MuseMulti-v1.3.2.apk`** di perangkat Android (minimal Android 8.0 / API 26).
+1. Unduh file **`MuseMulti-v1.4.0.apk`** di perangkat Android (minimal Android 8.0 / API 26).
 2. Buka file APK lalu izinkan pemasangan dari sumber tidak dikenal jika diminta sistem.
 3. Jalankan **Muse Multi**, buat kartu akun baru, dan login ke `https://muse.ai` pada masing-masing profil.
 
@@ -75,7 +75,10 @@ Unduh file installer langsung tanpa perlu build ulang:
 | **Masuk ke akun `muse.ai`** | Ketuk tombol lingkaran panah **`↗`** di kartu utama atau di grid mini |
 | **Ganti foto avatar / warna kartu** | Ketuk langsung **avatar** pada kartu, atau pilih **Avatar** dari popup kartu |
 | **Pindah akun saat sedang chat** | Ketuk **dropdown nama akun** di toolbar atas WebView, atau ketuk **Home** |
-| **Hemat RAM tanpa logout** | Buka tab **Sesi**, lalu tekan **Tutup** per akun atau **Bebaskan** |
+| **Hemat RAM tanpa logout** | Buka tab **Monitor**, lalu tekan **Tutup** per akun atau **Bebaskan RAM** |
+| **Obrolan Grup Multi-Akun** | Buka tab **Grup**, ketik `@` untuk memilih akun (atau kirim ke semua), geser kiri untuk balas kutipan, geser kanan untuk tag nama saja |
+
+Tab **Grup (Muse Space)** menyediakan ruang obrolan privat otomatis per perangkat untuk memanggil satu atau beberapa akun Muse secara paralel di latar belakang. Ketuk ikon `⋮` pada tiap pesan untuk **Balas**, **Kirim ulang ke Muse**, atau **Hapus** pesan satuan.
 
 ---
 

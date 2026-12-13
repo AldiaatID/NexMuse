@@ -380,7 +380,7 @@ fun WebViewWorkspaceScreen(
                             loadProgress = newProgress
                         }.apply {
                             if (url.isNullOrBlank() || url == "about:blank") {
-                                loadUrl(activeAccount.targetUrl)
+                                loadUrl(com.museai.container.MuseWebViewManager.resolveInitialUrl(ctx, activeAccount))
                             }
                             currentWebView = this
                         }

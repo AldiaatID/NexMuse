@@ -14,6 +14,8 @@ local.properties
 # Signing keys & credentials (NEVER commit!)
 keystore/
 keystore.properties
+space.properties
+cloudflare-space/
 *.jks
 *.keystore
 

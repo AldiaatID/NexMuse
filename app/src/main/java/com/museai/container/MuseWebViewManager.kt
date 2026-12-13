@@ -102,7 +102,8 @@ class MuseWebViewManager {
         onShowFileChooser: (
             filePathCallback: ValueCallback<Array<Uri>>,
             fileChooserParams: WebChromeClient.FileChooserParams
-        ) -> Boolean
+        ) -> Boolean,
+        forBackground: Boolean = false
     ): WebView {
         progressCallbacks[account.id] = onProgressChanged
         usageCallbacks[account.id] = onUsageCaptured
@@ -110,16 +111,23 @@ class MuseWebViewManager {
         rendererGoneCallbacks[account.id] = onRendererGone
 
         cachedWebViews[account.id]?.let { existing ->
-            (existing.parent as? ViewGroup)?.removeView(existing)
+            if (!forBackground) {
+                (existing.parent as? ViewGroup)?.removeView(existing)
+                setWebViewFocusability(existing, allowFocus = true)
+            } else {
+                setWebViewFocusability(existing, allowFocus = false)
+            }
             existing.post {
                 existing.resumeTimers()
                 existing.onResume()
-                setAccountBackgroundState(account.id, inBackground = false)
+                if (!forBackground) {
+                    setAccountBackgroundState(account.id, inBackground = false)
+                }
                 existing.requestLayout()
                 existing.invalidate()
                 if (existing.url.isNullOrBlank() || existing.url == "about:blank") {
-                    existing.loadUrl(account.targetUrl)
-                } else {
+                    existing.loadUrl(getSavedOrDefaultUrl(context, account))
+                } else if (!forBackground) {
                     existing.evaluateJavascript("window.__museSyncUsageNow && window.__museSyncUsageNow(false)", null)
                 }
             }
@@ -144,6 +152,7 @@ class MuseWebViewManager {
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setWebViewFocusability(this, allowFocus = !forBackground)
 
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {
@@ -172,7 +181,7 @@ class MuseWebViewManager {
                 displayZoomControls = false
             }
 
-            addJavascriptInterface(MuseUsageBridge(account.id), "MuseContainerBridge")
+            addJavascriptInterface(MuseUsageBridge(context.applicationContext, account.id), "MuseContainerBridge")
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
@@ -193,6 +202,7 @@ class MuseWebViewManager {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (view != null && url?.contains("muse.ai", ignoreCase = true) == true) {
+                        saveLastMuseUrl(context, account.id, url)
                         view.evaluateJavascript(USAGE_OBSERVER_JS, null)
                     }
                 }
@@ -242,15 +252,20 @@ class MuseWebViewManager {
 
     private fun configureIsolatedProfile(webView: WebView, profileId: String) {
         if (isMultiProfileSupported) {
-            val profile = ProfileStore.getInstance().getOrCreateProfile(profileId)
-            WebViewCompat.setProfile(webView, profileId)
-            profile.cookieManager.setAcceptCookie(true)
-            profile.cookieManager.setAcceptThirdPartyCookies(webView, true)
+            bindIsolatedProfile(webView, profileId)
         } else {
             val cookieManager = CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(webView, true)
         }
+    }
+
+    internal fun bindIsolatedProfile(webView: WebView, profileId: String) {
+        check(isMultiProfileSupported)
+        val profile = ProfileStore.getInstance().getOrCreateProfile(profileId)
+        WebViewCompat.setProfile(webView, profileId)
+        profile.cookieManager.setAcceptCookie(true)
+        profile.cookieManager.setAcceptThirdPartyCookies(webView, true)
     }
 
     private fun enqueueDownload(
@@ -315,13 +330,30 @@ class MuseWebViewManager {
         }
     }
 
-    fun pauseAllWebViews() {
-        pauseOtherWebViews(exceptId = null)
+    fun pauseAllWebViews(exceptIds: Set<String> = emptySet()) {
+        cachedWebViews.forEach { (id, webView) ->
+            if (id !in exceptIds) {
+                runCatching { webView.onPause() }
+            }
+        }
+    }
+
+    fun nudgeWarmWebViews(accountIds: Set<String>) {
+        accountIds.forEach { id ->
+            val webView = cachedWebViews[id] ?: return@forEach
+            runCatching {
+                webView.resumeTimers()
+                webView.onResume()
+                nudgeWebViewPaint(webView)
+                webView.evaluateJavascript("window.dispatchEvent(new Event('focus'));", null)
+            }
+        }
     }
 
     fun resumeActiveWebView(accountId: String) {
         val webView = cachedWebViews[accountId] ?: return
         runCatching {
+            setWebViewFocusability(webView, allowFocus = true)
             nudgeWebViewPaint(webView)
         }
     }
@@ -335,9 +367,23 @@ class MuseWebViewManager {
         }
     }
 
+    private fun setWebViewFocusability(webView: WebView, allowFocus: Boolean) {
+        if (!allowFocus) {
+            webView.clearFocus()
+        }
+        webView.isFocusable = allowFocus
+        webView.isFocusableInTouchMode = allowFocus
+        webView.descendantFocusability = if (allowFocus) {
+            ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        } else {
+            ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
+    }
+
     fun attachToBackgroundHost(accountId: String, host: ViewGroup) {
         val webView = cachedWebViews[accountId] ?: return
         runCatching {
+            setWebViewFocusability(webView, allowFocus = false)
             val currentParent = webView.parent as? ViewGroup
             if (currentParent !== host) {
                 currentParent?.removeView(webView)
@@ -349,8 +395,10 @@ class MuseWebViewManager {
                     )
                 )
             }
+            webView.visibility = View.VISIBLE
             webView.resumeTimers()
             webView.onResume()
+            nudgeWebViewPaint(webView)
             setAccountBackgroundState(accountId, inBackground = true)
         }
     }
@@ -444,6 +492,31 @@ class MuseWebViewManager {
         keys.forEach { destroyWebView(it, clearCache = false) }
     }
 
+    fun getSavedOrDefaultUrl(context: Context, account: MuseAccount): String =
+        resolveInitialUrl(context, account)
+
+    private fun saveLastMuseUrl(context: Context, accountId: String, rawUrl: String?) {
+        val url = rawUrl?.trim() ?: return
+        if (!url.startsWith("https://") || !url.contains("muse.ai", ignoreCase = true)) return
+        val lower = url.lowercase()
+        if (lower.contains("/login") || lower.contains("/signin") || lower.contains("/auth") || lower.contains("/oauth") || lower.contains("/logout")) {
+            return
+        }
+        context.applicationContext
+            .getSharedPreferences(PREFS_LAST_URLS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(accountId, url)
+            .apply()
+    }
+
+    fun clearSavedUrl(context: Context, accountId: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_LAST_URLS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(accountId)
+            .apply()
+    }
+
     fun scanUsageNow(webView: WebView) {
         webView.evaluateJavascript(USAGE_OBSERVER_JS) {
             webView.evaluateJavascript("window.__museSyncUsageNow && window.__museSyncUsageNow(true)", null)
@@ -451,8 +524,13 @@ class MuseWebViewManager {
     }
 
     private inner class MuseUsageBridge(
+        private val appContext: Context,
         private val accountId: String
     ) {
+        @JavascriptInterface
+        fun onUrlChanged(url: String) {
+            saveLastMuseUrl(appContext, accountId, url)
+        }
         @JavascriptInterface
         fun onUsageParsed(jsonPayload: String, isManual: Boolean) {
             val parsed = runCatching {
@@ -535,10 +613,60 @@ class MuseWebViewManager {
     }
 
     companion object {
-        private const val MAX_WARM_WEBVIEWS = 3
+        private const val MAX_WARM_WEBVIEWS = 6
+        private const val PREFS_LAST_URLS = "muse_last_urls"
+
+        fun resolveInitialUrl(context: Context, account: MuseAccount): String {
+            val saved = context.applicationContext
+                .getSharedPreferences(PREFS_LAST_URLS, Context.MODE_PRIVATE)
+                .getString(account.id, null)
+                ?.trim()
+            return if (!saved.isNullOrBlank() && saved.startsWith("https://") && saved.contains("muse.ai", ignoreCase = true)) {
+                saved
+            } else {
+                account.targetUrl
+            }
+        }
         private val USAGE_OBSERVER_JS = """
             (function() {
               if (!location.hostname || location.hostname.indexOf('muse.ai') === -1) return;
+
+              if (!window.__museVisibilityPatched) {
+                window.__museVisibilityPatched = true;
+                try {
+                  Object.defineProperty(document, 'hidden', { configurable: true, get: function() { return false; } });
+                  Object.defineProperty(document, 'visibilityState', { configurable: true, get: function() { return 'visible'; } });
+                } catch (e) {}
+              }
+
+              if (!window.__museUrlTrackerInstalled) {
+                window.__museUrlTrackerInstalled = true;
+                var notifyUrl = function() {
+                  try {
+                    if (window.MuseContainerBridge && window.MuseContainerBridge.onUrlChanged) {
+                      window.MuseContainerBridge.onUrlChanged(String(location.href || ''));
+                    }
+                  } catch (e) {}
+                };
+                var origPush = history.pushState;
+                var origReplace = history.replaceState;
+                if (origPush) {
+                  history.pushState = function() {
+                    var r = origPush.apply(this, arguments);
+                    notifyUrl();
+                    return r;
+                  };
+                }
+                if (origReplace) {
+                  history.replaceState = function() {
+                    var r = origReplace.apply(this, arguments);
+                    notifyUrl();
+                    return r;
+                  };
+                }
+                window.addEventListener('popstate', notifyUrl);
+                notifyUrl();
+              }
 
               var FALLBACK_SUB_ACTION_ID = '406cd44441421b58cea8309747129141947de9f499';
 
@@ -846,7 +974,13 @@ class MuseWebViewManager {
                 window.__museLastTasksJson = '';
 
                 function queryAssistantNodes() {
-                  var primary = document.querySelectorAll('[aria-label*="Assistant message" i], [data-testid*="assistant-message" i], [data-message-author-role="assistant"], [data-role="assistant"]');
+                  var primary = document.querySelectorAll(
+                    '[data-message-item][data-message-role="assistant"], ' +
+                    '[data-message-author-role="assistant"], ' +
+                    '[data-testid*="assistant-message" i], ' +
+                    '[aria-label*="Assistant message" i], ' +
+                    '[data-role="assistant"]'
+                  );
                   if (primary && primary.length > 0) return primary;
                   return document.querySelectorAll('main [class*="prose"], main article');
                 }

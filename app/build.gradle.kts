@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -13,16 +14,47 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val spacePropertiesFile = rootProject.file("space.properties")
+val spaceProperties = Properties().apply {
+    if (spacePropertiesFile.exists()) {
+        spacePropertiesFile.inputStream().use(::load)
+    }
+}
+
+val rawSpaceUrl = spaceProperties.getProperty("space.url", "").trim()
+val rawSpaceClientKey = spaceProperties.getProperty("space.clientKey", "").trim()
+val spaceMask = MessageDigest.getInstance("SHA-256")
+    .digest("$rawSpaceUrl|$rawSpaceClientKey|muse-space-vault-v1".toByteArray(Charsets.UTF_8))
+fun encodeSecretHex(plain: String, mask: ByteArray): String {
+    if (plain.isEmpty()) return ""
+    val bytes = plain.toByteArray(Charsets.UTF_8)
+    val sb = StringBuilder(bytes.size * 2)
+    for (i in bytes.indices) {
+        val salt = ((i * 31 + 17) and 0xFF)
+        val enc = ((bytes[i].toInt() and 0xFF) xor (mask[i % mask.size].toInt() and 0xFF) xor salt) and 0xFF
+        sb.append(String.format("%02x", enc))
+    }
+    return sb.toString()
+}
+
+val spaceMaskHex = spaceMask.joinToString("") { String.format("%02x", it.toInt() and 0xFF) }
+val spaceEndpointHex = encodeSecretHex(rawSpaceUrl, spaceMask)
+val spaceClientKeyHex = encodeSecretHex(rawSpaceClientKey, spaceMask)
+
 android {
     namespace = "com.museai.container"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.museai.container"
+        applicationId = "com.peraja.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.3.3"
+        versionCode = 8
+        versionName = "1.4.0"
+
+        buildConfigField("String", "SPACE_MASK_HEX", "\"$spaceMaskHex\"")
+        buildConfigField("String", "SPACE_EP_HEX", "\"$spaceEndpointHex\"")
+        buildConfigField("String", "SPACE_CK_HEX", "\"$spaceClientKeyHex\"")
     }
 
     signingConfigs {
@@ -32,6 +64,8 @@ android {
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
@@ -61,6 +95,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

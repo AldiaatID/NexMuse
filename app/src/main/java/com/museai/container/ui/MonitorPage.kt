@@ -47,14 +47,17 @@ fun MonitorPage(
     telemetry: HomeTelemetry,
     dailyActivity: List<DailyActivityPoint>,
     warmAccountIds: Set<String>,
+    cookieAccountIds: Set<String> = emptySet(),
     onRefreshTelemetry: () -> Unit,
     onAddAccountClick: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
+    onCloseWarmTab: (MuseAccount) -> Unit = {},
+    onCloseAllWarmTabs: () -> Unit = {},
+    onResetSession: (MuseAccount) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val weekTotal = remember(dailyActivity) { dailyActivity.sumOf { it.count } }
-    val totalUnread = remember(accounts) { accounts.sumOf { it.unreadCount } }
     val syncedCount = remember(accounts) { accounts.count { it.usageQuota != null } }
 
     LazyColumn(
@@ -218,7 +221,7 @@ fun MonitorPage(
             }
         }
 
-        // Card 3: Status & Kuota Akun (all real metrics + per-account quota bars & Sync/Buka)
+        // Card 3: Status, Sesi & Kuota Akun (merged Sesi & RAM + per-account quotas)
         item(key = "ops_quota_card", contentType = "ops_quota") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
@@ -232,11 +235,31 @@ fun MonitorPage(
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
-                            text = "Status & Kuota Akun",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MuseColors.TextPrimary
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Status, Sesi & Kuota",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MuseColors.TextPrimary
+                            )
+                            if (warmAccountIds.isNotEmpty()) {
+                                Surface(
+                                    onClick = onCloseAllWarmTabs,
+                                    shape = CircleShape,
+                                    color = MuseColors.StatusDangerBg
+                                ) {
+                                    Text(
+                                        text = "Bebaskan RAM",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MuseColors.StatusDangerText,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -249,10 +272,9 @@ fun MonitorPage(
                                 modifier = Modifier.weight(1f)
                             )
                             CompactStatTile(
-                                label = "Pesan Baru",
-                                value = "$totalUnread",
-                                valueColor = if (totalUnread > 0) MuseColors.StatusDangerText else MuseColors.TextPrimary,
-                                showMessageIcon = totalUnread > 0,
+                                label = "Cookie Login",
+                                value = "${cookieAccountIds.size}/${accounts.size}",
+                                valueColor = if (cookieAccountIds.isNotEmpty()) MuseColors.StatusInfoText else MuseColors.TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             CompactStatTile(
@@ -265,13 +287,14 @@ fun MonitorPage(
 
                         if (accounts.isEmpty()) {
                             Text(
-                                text = "Belum ada akun Muse. Tambahkan akun untuk mulai memantau status dan kuota.",
+                                text = "Belum ada akun Muse. Tambahkan akun untuk mulai memantau sesi, RAM, dan kuota.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MuseColors.TextSecondary
                             )
                         } else {
                             accounts.forEach { account ->
                                 val isWarm = account.id in warmAccountIds
+                                val hasCookie = account.id in cookieAccountIds
                                 val quota = account.usageQuota
                                 Column(
                                     modifier = Modifier
@@ -331,7 +354,8 @@ fun MonitorPage(
                                                     }
                                                 }
                                                 val stateText = buildString {
-                                                    append(if (isWarm) "Aktif di RAM" else "Standby")
+                                                    append(if (isWarm) "RAM Aktif" else "Standby")
+                                                    if (hasCookie) append(" • Login")
                                                     if (!account.vmState.isNullOrBlank()) append(" • VM ${account.vmState}")
                                                     if (account.sessionExpired) append(" • Kedaluwarsa")
                                                 }
@@ -345,17 +369,46 @@ fun MonitorPage(
                                             }
                                         }
 
-                                        Surface(
-                                            onClick = { onSyncAccountQuota(account) },
-                                            shape = CircleShape,
-                                            color = if (isWarm) MuseColors.AccentSoft else MuseColors.SurfaceWhite
-                                        ) {
-                                            Text(
-                                                text = if (isWarm) "Sync" else "Buka",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isWarm) MuseColors.AccentText else MuseColors.TextPrimary,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Surface(
+                                                onClick = { onSyncAccountQuota(account) },
+                                                shape = CircleShape,
+                                                color = if (isWarm) MuseColors.AccentSoft else MuseColors.SurfaceWhite
+                                            ) {
+                                                Text(
+                                                    text = if (isWarm) "Sync" else "Buka",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = if (isWarm) MuseColors.AccentText else MuseColors.TextPrimary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                            if (isWarm) {
+                                                Surface(
+                                                    onClick = { onCloseWarmTab(account) },
+                                                    shape = CircleShape,
+                                                    color = MuseColors.StatusDangerBg
+                                                ) {
+                                                    Text(
+                                                        text = "Tutup",
+                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                        color = MuseColors.StatusDangerText,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    )
+                                                }
+                                            } else if (hasCookie) {
+                                                Surface(
+                                                    onClick = { onResetSession(account) },
+                                                    shape = CircleShape,
+                                                    color = MuseColors.SurfaceWhite
+                                                ) {
+                                                    Text(
+                                                        text = "Reset",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MuseColors.TextSecondary,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
 

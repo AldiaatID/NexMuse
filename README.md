@@ -35,6 +35,12 @@
     <a href="#build-dari-source">Build dari Source</a> &bull;
     <a href="#english-guide">English Guide</a>
   </p>
+
+  <br />
+
+  <a href="https://github.com/peraja/muse-multi/releases/latest">
+    <img src="assets/muse-multi-flyer.jpg" width="420" alt="Flyer Muse Multi — Multi Account, Pantau Sisa Token, Komunikasi Antar Agent" />
+  </a>
 </div>
 
 ---

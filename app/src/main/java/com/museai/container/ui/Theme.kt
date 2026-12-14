@@ -19,13 +19,19 @@ import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.WorkOutline
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,61 +49,42 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
 
-/**
- * Warm Coral-Orange Editorial palette inspired by the user's visual reference:
- * Alabaster canvas (#F6F5F1), pure white rounded cards (#FFFFFF),
- * vibrant tangerine-orange hero & primary accent (#EC6619),
- * and deep obsidian bottom navigation bar (#111113).
- */
-object MuseColors {
-    // Clean airy light surfaces (inspired by SBANK / Cards reference)
-    val CanvasBg = Color(0xFFF4F6FA)
-    val SurfaceWhite = Color(0xFFFFFFFF)
-    val SurfaceSoft = Color(0xFFEEF1F7)
-    val SurfaceMuted = Color(0xFFE1E6F0)
-
-    // Borders
-    val BorderSubtle = Color(0xFFE7EBF3)
-    val BorderStrong = Color(0xFFD2D8E4)
-
-    // Text hierarchy (WCAG AA+ on White & Ice Canvas)
-    val TextPrimary = Color(0xFF141519)
-    val TextSecondary = Color(0xFF565C6B)
-    val TextMuted = Color(0xFF6B7282)
-
-    // Primary Cobalt Accent (matching reference Cards / Overview blue)
-    val Accent = Color(0xFF2D7FF9)
-    val AccentSoft = Color(0xFFEAF2FF)
-    val AccentBorder = Color(0xFFC2DAFE)
-    val AccentText = Color(0xFF1657B8)
-    val InkOnAccent = Color(0xFFFFFFFF)
-
-    // Clean light bottom nav bar
-    val NavBarBg = Color(0xFFFFFFFF)
-    val NavIconActive = Color(0xFF141519)
-    val NavIconInactive = Color(0xFF8C93A4)
-
-    // Semantic status tokens
-    val StatusLive = Color(0xFF189E68)
-    val StatusLiveBg = Color(0xFFE6F7F0)
-    val StatusLiveText = Color(0xFF0E6E47)
-
-    val StatusInfo = Color(0xFF2D7FF9)
-    val StatusInfoBg = Color(0xFFEAF2FF)
-    val StatusInfoText = Color(0xFF1657B8)
-
-    val StatusDanger = Color(0xFFE03E59)
-    val StatusDangerBg = Color(0xFFFDECEF)
-    val StatusDangerText = Color(0xFFA31B33)
-
-    // Chart capsule accents
+@Immutable
+internal class MusePalette(
+    val CanvasBg: Color = Color(0xFFF4F6FA),
+    val SurfaceWhite: Color = Color.White,
+    val SurfaceSoft: Color = Color(0xFFEEF1F7),
+    val SurfaceMuted: Color = Color(0xFFE1E6F0),
+    val BorderSubtle: Color = Color(0xFFE7EBF3),
+    val BorderStrong: Color = Color(0xFFD2D8E4),
+    val TextPrimary: Color = Color(0xFF141519),
+    val TextSecondary: Color = Color(0xFF565C6B),
+    val TextMuted: Color = Color(0xFF6B7282),
+    val NeutralAction: Color = Color(0xFF141519),
+    val Accent: Color = Color(0xFF2D7FF9),
+    val AccentSoft: Color = Color(0xFFEAF2FF),
+    val AccentBorder: Color = Color(0xFFC2DAFE),
+    val AccentText: Color = Color(0xFF1657B8),
+    val NavBarBg: Color = SurfaceWhite,
+    val NavIconInactive: Color = Color(0xFF8C93A4),
+    val StatusLive: Color = Color(0xFF189E68),
+    val StatusLiveBg: Color = Color(0xFFE6F7F0),
+    val StatusLiveText: Color = Color(0xFF0E6E47),
+    val StatusDanger: Color = Color(0xFFE03E59),
+    val StatusDangerBg: Color = Color(0xFFFDECEF),
+    val StatusDangerText: Color = Color(0xFFA31B33)
+) {
+    val NavIconActive: Color = TextPrimary
+    val StatusInfo: Color = Accent
+    val StatusInfoBg: Color = AccentSoft
+    val StatusInfoText: Color = AccentText
     val BarViolet = Color(0xFF8B6CF6)
-    val BarBlue = Color(0xFF2D7FF9)
+    val BarBlue = Accent
     val BarOlive = Color(0xFF22B07D)
     val BarOchre = Color(0xFFF2994A)
-    val BarOrange = Color(0xFF2D7FF9)
+    val BarOrange = Accent
 
-    // Dark WebView workspace overlay tokens
+    // The account workspace already uses dark native controls in both themes.
     val ObsidianBg = Color(0xFF0B0D0F)
     val SurfaceGlass = Color(0xF0141619)
     val SurfaceElevated = Color(0xFF1C1F24)
@@ -108,22 +95,68 @@ object MuseColors {
     val WorkspaceTextMuted = Color(0xFF7D8592)
 }
 
-private val MuseEditorialColorScheme = lightColorScheme(
-    primary = MuseColors.Accent,
+private val LightMusePalette = MusePalette()
+private val DarkMusePalette = MusePalette(
+    CanvasBg = Color(0xFF10141D),
+    SurfaceWhite = Color(0xFF1A202C),
+    SurfaceSoft = Color(0xFF242D3D),
+    SurfaceMuted = Color(0xFF364158),
+    BorderSubtle = Color(0xFF30394B),
+    BorderStrong = Color(0xFF516078),
+    TextPrimary = Color(0xFFF2F5FB),
+    TextSecondary = Color(0xFFBBC7DA),
+    TextMuted = Color(0xFFA3AFC3),
+    NeutralAction = Color(0xFF35435D),
+    Accent = Color(0xFF386FD0),
+    AccentSoft = Color(0xFF203357),
+    AccentBorder = Color(0xFF41639B),
+    AccentText = Color(0xFFB0CEFF),
+    NavBarBg = Color(0xFF181F2B),
+    NavIconInactive = Color(0xFFA2B0C7),
+    StatusLive = Color(0xFF2FAB7B),
+    StatusLiveBg = Color(0xFF16382F),
+    StatusLiveText = Color(0xFF83E1B8),
+    StatusDanger = Color(0xFFC94766),
+    StatusDangerBg = Color(0xFF492735),
+    StatusDangerText = Color(0xFFFFA9B9)
+)
+
+internal fun musePalette(darkMode: Boolean): MusePalette = if (darkMode) DarkMusePalette else LightMusePalette
+
+private val LocalMusePalette = staticCompositionLocalOf { LightMusePalette }
+
+internal val MuseColors: MusePalette
+    @Composable @ReadOnlyComposable get() = LocalMusePalette.current
+
+private fun MusePalette.colorScheme(base: ColorScheme): ColorScheme = base.copy(
+    primary = Accent,
     onPrimary = Color.White,
-    primaryContainer = MuseColors.AccentSoft,
-    onPrimaryContainer = MuseColors.AccentText,
-    secondary = MuseColors.StatusLive,
+    primaryContainer = AccentSoft,
+    onPrimaryContainer = AccentText,
+    secondary = StatusLive,
     onSecondary = Color.White,
-    background = MuseColors.CanvasBg,
-    onBackground = MuseColors.TextPrimary,
-    surface = MuseColors.SurfaceWhite,
-    onSurface = MuseColors.TextPrimary,
-    surfaceVariant = MuseColors.SurfaceSoft,
-    onSurfaceVariant = MuseColors.TextSecondary,
-    outline = MuseColors.BorderSubtle,
-    error = MuseColors.StatusDanger,
-    onError = Color.White
+    secondaryContainer = StatusLiveBg,
+    onSecondaryContainer = StatusLiveText,
+    background = CanvasBg,
+    onBackground = TextPrimary,
+    surface = SurfaceWhite,
+    onSurface = TextPrimary,
+    surfaceVariant = SurfaceSoft,
+    onSurfaceVariant = TextSecondary,
+    surfaceTint = Accent,
+    surfaceContainer = SurfaceSoft,
+    outline = BorderSubtle,
+    outlineVariant = BorderSubtle,
+    error = StatusDanger,
+    onError = Color.White,
+    errorContainer = StatusDangerBg,
+    onErrorContainer = StatusDangerText
+)
+
+private val LightMuseColorScheme = LightMusePalette.colorScheme(lightColorScheme())
+private val DarkMuseColorScheme = DarkMusePalette.colorScheme(darkColorScheme()).copy(
+    onSecondary = DarkMusePalette.ObsidianBg,
+    outline = DarkMusePalette.BorderStrong
 )
 
 val MuseTypography = Typography(
@@ -186,13 +219,16 @@ val MuseTypography = Typography(
 
 @Composable
 fun MuseVaultTheme(
+    darkMode: Boolean,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = MuseEditorialColorScheme,
-        typography = MuseTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalMusePalette provides musePalette(darkMode)) {
+        MaterialTheme(
+            colorScheme = if (darkMode) DarkMuseColorScheme else LightMuseColorScheme,
+            typography = MuseTypography,
+            content = content
+        )
+    }
 }
 
 @Composable

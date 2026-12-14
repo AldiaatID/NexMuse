@@ -140,12 +140,14 @@ fun AccountSwitcherScreen(
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
     updateStatusMessage: String? = null,
+    darkModeEnabled: Boolean = false,
     cardSoundEnabled: Boolean = true,
     backgroundMonitorEnabled: Boolean = true,
     onCheckUpdateClick: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateDialog: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
+    onToggleDarkMode: (Boolean) -> Unit = {},
     onToggleCardSound: (Boolean) -> Unit = {},
     onToggleBackgroundMonitor: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -208,12 +210,14 @@ fun AccountSwitcherScreen(
                         availableUpdate = availableUpdate,
                         isCheckingUpdate = isCheckingUpdate,
                         updateStatusMessage = updateStatusMessage,
+                        darkModeEnabled = darkModeEnabled,
                         cardSoundEnabled = cardSoundEnabled,
                         backgroundMonitorEnabled = backgroundMonitorEnabled,
                         warmCount = warmAccountIds.size,
                         profileStorageBytes = telemetry.profileStorageBytes,
                         onCheckUpdateClick = onCheckUpdateClick,
                         onDownloadUpdate = onDownloadUpdate,
+                        onToggleDarkMode = onToggleDarkMode,
                         onToggleCardSound = onToggleCardSound,
                         onToggleBackgroundMonitor = onToggleBackgroundMonitor,
                         onCloseAllWarmTabs = onCloseAllWarmTabs
@@ -536,7 +540,7 @@ private fun AccountsPage(
                     Surface(
                         onClick = { onFilterSelected(filter) },
                         shape = CircleShape,
-                        color = if (selected) MuseColors.TextPrimary else MuseColors.SurfaceWhite,
+                        color = if (selected) MuseColors.NeutralAction else MuseColors.SurfaceWhite,
                         border = if (selected) null else BorderStroke(1.dp, MuseColors.BorderSubtle),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -1923,7 +1927,7 @@ private fun ChangeAvatarSheet(
                 onClick = { onSaveStyle(selectedAccent.id, selectedIcon.id, clearPhoto) },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MuseColors.TextPrimary,
+                    containerColor = MuseColors.NeutralAction,
                     contentColor = Color.White
                 ),
                 modifier = Modifier

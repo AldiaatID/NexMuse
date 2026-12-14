@@ -50,11 +50,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.aldiaatid.nexfora.musemulti"
+        applicationId = "com.aldiaatid.nexmuse"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.5.2"
+        versionCode = 12
+        versionName = "1.5.3"
 
         buildConfigField("String", "SPACE_MASK_HEX", "\"$spaceMaskHex\"")
         buildConfigField("String", "SPACE_EP_HEX", "\"$spaceEndpointHex\"")
@@ -77,12 +77,11 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".qa.preview"
-            resValue("string", "app_name", "Nexfora Multi Muse QA")
+            resValue("string", "app_name", "NexMuse QA")
         }
         release {
             if (isStandalonePreview) {
                 applicationIdSuffix = ".preview.v${defaultConfig.versionCode}"
-                resValue("string", "app_name", "Nexfora Multi Muse Preview")
             }
             isMinifyEnabled = true
             isShrinkResources = true

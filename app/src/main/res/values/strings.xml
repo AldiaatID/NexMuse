@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Nexfora Muse Multi</string>
+    <string name="app_name">NexMuse</string>
+    <string name="app_version_label">%1$s v%2$s</string>
+    <string name="app_up_to_date">%1$s sudah versi terbaru (v%2$s)</string>
 </resources>

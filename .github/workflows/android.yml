@@ -30,6 +30,44 @@ jobs:
           name: Nexfora-Muse-Multi-QA
           path: app/build/outputs/apk/debug/app-debug.apk
 
+      - name: Build a signed standalone preview
+        if: github.ref == 'refs/heads/dev/nexfora-muse-multi'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keystore="$RUNNER_TEMP/nexfora-preview.p12"
+          export PREVIEW_KEY_PASSWORD="$(openssl rand -hex 24)"
+          trap 'rm -f keystore.properties "$keystore"' EXIT
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$keystore" \
+            -storepass:env PREVIEW_KEY_PASSWORD -keyalias nexfora-preview \
+            -keyalg RSA -keysize 3072 -validity 9125 -dname 'CN=Nexfora Multi Muse Preview'
+          {
+            printf 'storeFile=%s\n' "$keystore"
+            printf 'storePassword=%s\n' "$PREVIEW_KEY_PASSWORD"
+            printf 'keyAlias=%s\n' 'nexfora-preview'
+            printf 'keyPassword=%s\n' "$PREVIEW_KEY_PASSWORD"
+          } > keystore.properties
+          bash gradlew -PnexforaStandalonePreview :app:lintRelease :app:assembleRelease
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          "$tools/apksigner" verify --print-certs "$apk"
+          badging=$("$tools/aapt" dump badging "$apk")
+          version_code=$(sed -n "s/^package: .* versionCode='\([^']*\)'.*/\1/p" <<< "$badging")
+          test -n "$version_code"
+          grep -Fq "name='com.aldiaatid.nexfora.musemulti.preview.v$version_code'" <<< "$badging"
+          if [[ "$badging" == *application-debuggable* ]]; then
+            echo "A standalone preview must not be debuggable" >&2
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$apk" dist/Nexfora-Multi-Muse.apk
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/dev/nexfora-muse-multi'
+        with:
+          name: Nexfora-Multi-Muse-Preview
+          path: dist/Nexfora-Multi-Muse.apk
+
   release:
     if: github.repository == 'AldiaatID/muse-multi' && startsWith(github.ref, 'refs/tags/v')
     needs: verify

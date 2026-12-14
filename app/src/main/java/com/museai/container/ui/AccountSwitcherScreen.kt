@@ -59,7 +59,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -143,16 +142,12 @@ fun AccountSwitcherScreen(
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
     updateStatusMessage: String? = null,
-    isDownloadingUpdate: Boolean = false,
-    downloadProgress: Int = 0,
-    downloadError: String? = null,
-    hasDownloadedApk: Boolean = false,
     cardSoundEnabled: Boolean = true,
     backgroundMonitorEnabled: Boolean = true,
     onCheckUpdateClick: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateDialog: () -> Unit = {},
-    onStartUpdateDownload: () -> Unit = {},
+    onOpenUpdateRelease: () -> Unit = {},
     onToggleCardSound: (Boolean) -> Unit = {},
     onToggleBackgroundMonitor: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -324,12 +319,8 @@ fun AccountSwitcherScreen(
         AppUpdateDialog(
             installedVersion = installedVersion,
             updateInfo = availableUpdate,
-            isDownloading = isDownloadingUpdate,
-            downloadProgress = downloadProgress,
-            downloadError = downloadError,
-            hasDownloadedApk = hasDownloadedApk,
             onDismiss = onDismissUpdateDialog,
-            onDownloadOrInstall = onStartUpdateDownload
+            onOpenRelease = onOpenUpdateRelease
         )
     }
 }
@@ -2102,12 +2093,8 @@ private fun ConfirmActionDialog(
 private fun AppUpdateDialog(
     installedVersion: String,
     updateInfo: AppUpdateInfo,
-    isDownloading: Boolean,
-    downloadProgress: Int,
-    downloadError: String?,
-    hasDownloadedApk: Boolean,
     onDismiss: () -> Unit,
-    onDownloadOrInstall: () -> Unit
+    onOpenRelease: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2181,48 +2168,11 @@ private fun AppUpdateDialog(
                     )
                 }
 
-                if (isDownloading) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Mengunduh APK...",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MuseColors.TextSecondary
-                            )
-                            Text(
-                                text = "$downloadProgress%",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MuseColors.AccentText
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { downloadProgress / 100f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape),
-                            color = MuseColors.Accent,
-                            trackColor = MuseColors.SurfaceSoft
-                        )
-                    }
-                }
-
-                if (!downloadError.isNullOrBlank()) {
-                    Text(
-                        text = downloadError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.StatusDanger
-                    )
-                }
             }
         },
         confirmButton = {
             Button(
-                onClick = onDownloadOrInstall,
-                enabled = !isDownloading,
+                onClick = onOpenRelease,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MuseColors.Accent,
@@ -2230,19 +2180,14 @@ private fun AppUpdateDialog(
                 )
             ) {
                 Text(
-                    text = when {
-                        isDownloading -> "Mengunduh..."
-                        hasDownloadedApk -> "Pasang Sekarang"
-                        else -> "Unduh & Pasang"
-                    },
+                    text = "Buka GitHub Releases",
                     style = MaterialTheme.typography.labelLarge
                 )
             }
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
-                enabled = !isDownloading
+                onClick = onDismiss
             ) {
                 Text("Nanti", color = MuseColors.TextSecondary)
             }

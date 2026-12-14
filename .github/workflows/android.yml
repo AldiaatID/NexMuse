@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, dev/nexmuse]
+    branches: [main, dev/nexmuse, dev/fix-group-play-protect]
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -69,6 +69,25 @@ jobs:
           name: NexMuse-Preview
           path: dist/NexMuse.apk
 
+      - name: Build the unsigned review APK
+        if: github.ref == 'refs/heads/dev/fix-group-play-protect'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash gradlew :app:lintRelease :app:assembleRelease
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          permissions=$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "$apk")
+          if grep -Fq android.permission.REQUEST_INSTALL_PACKAGES <<< "$permissions"; then
+            echo "NexMuse must not request permission to install APKs" >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/dev/fix-group-play-protect'
+        with:
+          name: NexMuse-Unsigned-Review
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
   release:
     if: github.repository == 'AldiaatID/NexMuse' && startsWith(github.ref, 'refs/tags/v')
     needs: verify
@@ -109,6 +128,11 @@ jobs:
           bash gradlew :app:assembleRelease
           apk=app/build/outputs/apk/release/app-release.apk
           tools="$ANDROID_HOME/build-tools/34.0.0"
+          permissions=$("$tools/aapt" dump permissions "$apk")
+          if grep -Fq android.permission.REQUEST_INSTALL_PACKAGES <<< "$permissions"; then
+            echo "NexMuse must not request permission to install APKs" >&2
+            exit 1
+          fi
           certificate=$("$tools/apksigner" verify --print-certs "$apk" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')
           test "$certificate" = "${SIGNER_SHA256,,}"
           version=$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")

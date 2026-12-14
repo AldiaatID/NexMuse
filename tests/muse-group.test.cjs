@@ -12,6 +12,7 @@ function page({
   messages = [],
   draft = '',
   running = false,
+  stopHidden = false,
   threadPresent = true,
   composerPresent = true,
   loginForm = false,
@@ -42,7 +43,7 @@ function page({
       }
       const stopLabel = localized ? '[aria-label="Hentikan"]' : '[aria-label="Stop"]';
       if (selector.includes(stopLabel) && running) {
-        return { disabled: false, getAttribute: () => null };
+        return visibleNode({ hidden: stopHidden, disabled: false, getAttribute: () => null });
       }
       const sendLabel = localized ? '[aria-label="Kirim"]' : '[aria-label="Send"]';
       if (selector.includes(sendLabel) && editor.value && !running) {
@@ -65,6 +66,7 @@ function page({
   };
   const bridge = vm.runInNewContext(source, {
     document, location: { origin, pathname }, HTMLTextAreaElement: Composer, Event,
+    getComputedStyle: () => ({ visibility: 'visible' }),
   });
   return {
     call: (action, data = {}) => JSON.parse(bridge(action, data)),
@@ -73,12 +75,23 @@ function page({
   };
 }
 
-function message(role, text, streaming = false) {
+function visibleNode(fields = {}) {
+  return {
+    getClientRects() { return this.hidden ? [] : [{}]; },
+    closest: () => null,
+    ...fields,
+  };
+}
+
+function message(role, text, streaming = false, marked = true) {
+  const block = visibleNode({ innerText: text, contains: () => false });
   return {
     dataset: { messageRole: role },
     innerText: text,
-    querySelector: () => streaming,
-    querySelectorAll: () => [{ innerText: text, contains: () => false }],
+    querySelector: selector => selector === '[data-hatch-assistant-message-body]' ? block : null,
+    querySelectorAll: selector => selector.endsWith('="true"]')
+      ? (streaming ? [block] : [])
+      : (marked ? [block] : []),
   };
 }
 
@@ -132,13 +145,33 @@ test('capture the matching reply without mixing in the preceding and next turns'
   });
 });
 
+test('capture a visible Muse reply without markdown or plain-text markers', () => {
+  const muse = page({ messages: [
+    message('user', '[text-fallback] halo'),
+    message('assistant', 'Halo juga', false, false),
+  ] });
+  assert.deepEqual(muse.call('read', { marker: '[text-fallback]' }), {
+    state: 'observed', generating: false, text: 'Halo juga',
+  });
+});
+
+test('ignore a hidden Stop button after the reply is ready', () => {
+  const muse = page({ running: true, stopHidden: true, messages: [
+    message('user', '[hidden-stop] halo'),
+    message('assistant', 'Selesai'),
+  ] });
+  assert.deepEqual(muse.call('read', { marker: '[hidden-stop]' }), {
+    state: 'observed', generating: false, text: 'Selesai',
+  });
+});
+
 test('send from the mobile composer before its chat history mounts', () => {
   const currentTurn = [];
   const muse = page({ messages: currentTurn, localized: true, threadPresent: false });
   assert.equal(muse.call('probe').state, 'ready');
   assert.equal(muse.call('write', { prompt: '[new-turn] halo' }).state, 'written');
   assert.equal(muse.call('send', { prompt: '[new-turn] halo' }).state, 'clicked');
-  assert.equal(muse.call('read', { marker: '[new-turn]' }).state, 'unavailable');
+  assert.equal(muse.call('read', { marker: '[new-turn]' }).state, 'unconfirmed');
 
   currentTurn.push(message('user', '[new-turn] halo'), message('assistant', 'Halo juga'));
   muse.showThread();

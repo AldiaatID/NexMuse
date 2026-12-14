@@ -92,16 +92,36 @@ internal class SpaceWebViewBridge(
 
     private suspend fun awaitComposer(view: WebView) {
         val started = SystemClock.elapsedRealtime()
-        while (SystemClock.elapsedRealtime() - started < 20_000L) {
-            when (evaluate(view, "probe")?.optString("state")) {
+        var offChatSince: Long? = null
+        var openedMainChat = false
+        while (SystemClock.elapsedRealtime() - started < 35_000L) {
+            val state = evaluate(view, "probe")?.optString("state")
+            val now = SystemClock.elapsedRealtime()
+            when (state) {
                 "ready" -> return
                 "login" -> error("Login kembali melalui tab Akun.")
                 "draft" -> error("Ada draf di Muse. Selesaikan draf sebelum mengirim dari grup.")
                 "busy" -> error("Muse masih memproses giliran sebelumnya.")
+                "off_chat" -> {
+                    val firstSeen = offChatSince ?: now.also { offChatSince = it }
+                    if (!openedMainChat && now - firstSeen >= 1_600L) {
+                        withContext(Dispatchers.Main.immediate) {
+                            if (MuseWebViewManager.isMuseUrl(view.url)) {
+                                view.loadUrl(MuseAccount.MUSE_BASE_URL)
+                                openedMainChat = true
+                            }
+                        }
+                    }
+                }
             }
+            if (state != "off_chat") offChatSince = null
             delay(400)
         }
-        error("Komposer Muse belum siap. Buka sesi akun dan pastikan login masih aktif.")
+        val url = withContext(Dispatchers.Main.immediate) { view.url }
+        if (!MuseWebViewManager.isMuseUrl(url)) {
+            error("Halaman chat Muse tidak termuat. Buka akun untuk memeriksa koneksi atau login.")
+        }
+        error("Kotak chat belum tersedia di halaman Muse. Buka akun dan cek apakah chat sudah termuat.")
     }
 
     private suspend fun readTurn(

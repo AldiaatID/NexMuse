@@ -127,10 +127,12 @@ class MuseWebViewManager {
                 }
                 existing.requestLayout()
                 existing.invalidate()
-                if (existing.url.isNullOrBlank() || existing.url == "about:blank") {
-                    existing.loadUrl(getSavedOrDefaultUrl(context, account))
-                } else if (!forBackground) {
-                    existing.evaluateJavascript("window.__museSyncUsageNow && window.__museSyncUsageNow(false)", null)
+                if (!forBackground) {
+                    if (existing.url.isNullOrBlank() || existing.url == "about:blank") {
+                        existing.loadUrl(getSavedOrDefaultUrl(context, account))
+                    } else {
+                        existing.evaluateJavascript("window.__museSyncUsageNow && window.__museSyncUsageNow(false)", null)
+                    }
                 }
             }
             return existing

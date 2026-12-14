@@ -499,7 +499,7 @@ class MainActivity : ComponentActivity() {
         webView.resumeTimers()
         webView.onResume()
         if (!MuseWebViewManager.isMuseUrl(webView.url)) {
-            webView.loadUrl(account.targetUrl)
+            webView.loadUrl(MuseAccount.MUSE_BASE_URL)
         }
         return webView
     }

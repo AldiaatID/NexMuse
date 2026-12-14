@@ -168,7 +168,60 @@ fun MonitorPage(
             }
         }
 
-        // Account status and token quotas
+        // Card 2: Aktivitas 7 Hari
+        item(key = "activity_card", contentType = "activity") {
+            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                EditorialCard(
+                    shape = RoundedCornerShape(24.dp),
+                    containerColor = MuseColors.SurfaceWhite,
+                    borderColor = MuseColors.BorderSubtle
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Ringkasan Mingguan",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MuseColors.TextMuted
+                                )
+                                Text(
+                                    text = "Aktivitas 7 Hari",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = MuseColors.TextPrimary
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = MuseColors.AccentSoft
+                            ) {
+                                Text(
+                                    text = "$weekTotal sesi",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MuseColors.AccentText,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        CapsuleBarChart(dailyActivity = dailyActivity)
+                    }
+                }
+            }
+        }
+
+        // Card 3: Status, Sesi & Kuota Akun (merged Sesi & RAM + per-account quotas)
         item(key = "ops_quota_card", contentType = "ops_quota") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
@@ -188,7 +241,7 @@ fun MonitorPage(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Akun dan kuota",
+                                text = "Status, Sesi & Kuota",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MuseColors.TextPrimary
                             )
@@ -426,59 +479,6 @@ fun MonitorPage(
                                 }
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        // Weekly activity
-        item(key = "activity_card", contentType = "activity") {
-            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
-                    containerColor = MuseColors.SurfaceWhite,
-                    borderColor = MuseColors.BorderSubtle
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "Ringkasan Mingguan",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextMuted
-                                )
-                                Text(
-                                    text = "Aktivitas 7 Hari",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = MuseColors.TextPrimary
-                                )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = MuseColors.AccentSoft
-                            ) {
-                                Text(
-                                    text = "$weekTotal sesi",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MuseColors.AccentText,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-
-                        CapsuleBarChart(dailyActivity = dailyActivity)
                     }
                 }
             }

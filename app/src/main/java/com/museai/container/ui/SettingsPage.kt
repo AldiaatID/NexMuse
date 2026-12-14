@@ -3,7 +3,6 @@ package com.museai.container.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,55 +85,15 @@ fun SettingsPage(
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp),
                     color = MuseColors.TextPrimary
                 )
+                Text(
+                    text = "Update aplikasi, preferensi, dan memori",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextSecondary
+                )
             }
         }
 
-        // App preferences
-        item(key = "prefs_card", contentType = "prefs_card") {
-            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
-                    containerColor = MuseColors.SurfaceWhite,
-                    borderColor = MuseColors.BorderSubtle
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp)
-                    ) {
-                        Text(
-                            text = "Preferensi",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MuseColors.TextPrimary,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-
-                        SettingsToggleRow(
-                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                            title = "Bunyi Geser Kartu",
-                            subtitle = "Putar efek suara ringan saat menukar kartu akun",
-                            checked = cardSoundEnabled,
-                            onCheckedChange = onToggleCardSound
-                        )
-
-                        HorizontalDivider(
-                            color = MuseColors.BorderSubtle,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-
-                        SettingsToggleRow(
-                            icon = Icons.Rounded.MarkChatUnread,
-                            title = "Pantau Pesan Latar Belakang",
-                            subtitle = "Deteksi balasan baru pada tab RAM aktif untuk badge pesan",
-                            checked = backgroundMonitorEnabled,
-                            onCheckedChange = onToggleBackgroundMonitor
-                        )
-                    }
-                }
-            }
-        }
-
-        // Version and updates
+        // Card 1: Versi & Auto-Update GitHub
         item(key = "update_card", contentType = "update_card") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
@@ -154,25 +113,25 @@ fun SettingsPage(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                                contentDescription = "Nexfora Muse Multi",
+                                painter = painterResource(id = R.drawable.ic_muse_mascots),
+                                contentDescription = "Muse Multi",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .background(Color(0xFF133768), RoundedCornerShape(12.dp))
+                                    .width(72.dp)
+                                    .height(36.dp)
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Nexfora Muse Multi v$installedVersion",
+                                    text = "Muse Multi v$installedVersion",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MuseColors.TextPrimary
                                 )
                                 Text(
                                     text = updateStatusMessage
-                                        ?: "GitHub · AldiaatID/muse-multi",
+                                        ?: "Terhubung ke GitHub AldiaatID/muse-multi",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (availableUpdate != null) MuseColors.AccentText else MuseColors.TextSecondary,
                                     maxLines = 2,
@@ -263,7 +222,52 @@ fun SettingsPage(
             }
         }
 
-        // Memory and storage
+        // Card 2: Preferensi Aplikasi
+        item(key = "prefs_card", contentType = "prefs_card") {
+            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                EditorialCard(
+                    shape = RoundedCornerShape(24.dp),
+                    containerColor = MuseColors.SurfaceWhite,
+                    borderColor = MuseColors.BorderSubtle
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                    ) {
+                        Text(
+                            text = "Preferensi",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MuseColors.TextPrimary,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+
+                        SettingsToggleRow(
+                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
+                            title = "Bunyi Geser Kartu",
+                            subtitle = "Putar efek suara ringan saat menukar kartu akun",
+                            checked = cardSoundEnabled,
+                            onCheckedChange = onToggleCardSound
+                        )
+
+                        HorizontalDivider(
+                            color = MuseColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.MarkChatUnread,
+                            title = "Pantau Pesan Latar Belakang",
+                            subtitle = "Deteksi balasan baru pada tab RAM aktif untuk badge pesan",
+                            checked = backgroundMonitorEnabled,
+                            onCheckedChange = onToggleBackgroundMonitor
+                        )
+                    }
+                }
+            }
+        }
+
+        // Card 3: Memori & Penyimpanan
         item(key = "memory_card", contentType = "memory_card") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(

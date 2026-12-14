@@ -4,47 +4,74 @@
   }
 
   const chrome = document.querySelector('[data-hatch-composer-chrome]');
-  const composer = chrome?.querySelector('textarea[aria-label="Message"]');
-  const thread = document.querySelector('#hatch-chat-scroll');
-  const stop = chrome?.querySelector('button[aria-label="Stop"]');
-  const running = !!stop && !stop.disabled;
+  const thread = document.querySelector(
+    '#hatch-chat-scroll, [role="log"][aria-label="Chat messages"], [aria-label="Chat thread"]'
+  );
+  const editables = 'textarea, [contenteditable="true"][role="textbox"]';
+  const composer = chrome?.querySelector(editables)
+    ?? document.querySelector('textarea[data-hatch-composer-prehydration-input]');
+  const controls = chrome ?? composer?.closest('form');
+  const sendButton = controls?.querySelector(
+    'button[data-pel-click="chat_send_message"], button[aria-label="Send"], button[aria-label="Kirim"]'
+  );
+  const stop = controls?.querySelector(
+    'button[aria-label="Stop"], button[aria-label="Stop generating"], button[aria-label="Hentikan"]'
+  );
+  const enabled = element => !!element && !element.disabled &&
+    element.getAttribute('aria-disabled') !== 'true';
+  const running = enabled(stop);
   const encode = (state, extra = {}) => JSON.stringify({ state, ...extra });
-  const composerText = () => composer?.value ?? "";
+  const composerText = () => composer?.tagName === 'TEXTAREA' ? composer.value : (composer?.innerText ?? '');
+
+  function updateComposer(text) {
+    if (composer.tagName === 'TEXTAREA') {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+      setValue.call(composer, text);
+      composer.dispatchEvent(new Event("input", { bubbles: true }));
+    } else {
+      composer.textContent = text;
+      composer.dispatchEvent(new InputEvent("input", {
+        bubbles: true, inputType: text ? "insertText" : "deleteContentBackward", data: text || null
+      }));
+    }
+  }
 
   if (action === "probe") {
-    if (composer && thread) {
-      return encode(running ? "busy" : composerText().trim() ? "draft" : "ready");
+    if (composer && controls) {
+      if (running) return encode("busy");
+      if (composerText().trim()) return encode("draft");
+      return encode(enabled(composer) && !composer.readOnly &&
+        document.readyState !== "loading" ? "ready" : "loading");
     }
-    const login = /(?:^|\/)(login|signin|sign-in|auth)(?:\/|$)/i.test(location.pathname);
-    return encode(login ? "login" : "loading");
+    const loginPath = /(?:^|\/)(login|signin|sign-in|auth|oauth)(?:\/|$)/i;
+    if (loginPath.test(location.pathname) ||
+        document.querySelector('form input[autocomplete="username"], form input[autocomplete="current-password"]')) {
+      return encode("login");
+    }
+    if (location.pathname !== '/' && document.readyState === "complete" && !thread) {
+      return encode("off_chat");
+    }
+    return encode("loading");
   }
 
   if (action === "write") {
-    if (!thread || !composer || composer.disabled || running || composerText().trim()) {
+    if (!controls || !enabled(composer) || composer.readOnly || running || composerText().trim()) {
       return encode("unavailable");
     }
-    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
-    setValue.call(composer, data.prompt);
-    composer.dispatchEvent(new Event("input", { bubbles: true }));
+    updateComposer(data.prompt);
     return encode("written");
   }
 
   if (action === "send") {
-    const button = chrome?.querySelector('button[aria-label="Send"][data-pel-click="chat_send_message"]');
-    if (!thread || !composer || composerText() !== data.prompt || !button || button.disabled ||
-        button.getAttribute('aria-disabled') === 'true' || running) {
+    if (!composer || composerText() !== data.prompt || !enabled(sendButton) || running) {
       return encode("unavailable");
     }
-    button.click();
+    sendButton.click();
     return encode("clicked");
   }
 
   if (action === "discard") {
-    if (composer && composerText() === data.prompt && !running) {
-      const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
-      setValue.call(composer, "");
-      composer.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    if (composer && composerText() === data.prompt && !running) updateComposer("");
     return encode("done");
   }
 

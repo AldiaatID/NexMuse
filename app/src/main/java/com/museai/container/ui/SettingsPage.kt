@@ -114,7 +114,7 @@ fun SettingsPage(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_muse_mascots),
-                                contentDescription = "Muse Multi",
+                                contentDescription = "Nexfora Muse Multi",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .width(72.dp)
@@ -125,7 +125,7 @@ fun SettingsPage(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Muse Multi v$installedVersion",
+                                    text = "Nexfora Muse Multi v$installedVersion",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MuseColors.TextPrimary
                                 )

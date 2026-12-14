@@ -6,35 +6,71 @@ const vm = require('node:vm');
 
 const source = readFileSync(path.join(__dirname, '../app/src/main/assets/muse-group.js'), 'utf8');
 
-function page({ origin = 'https://muse.ai', messages = [], draft = '', running = false } = {}) {
+function page({
+  origin = 'https://muse.ai',
+  pathname = '/',
+  messages = [],
+  draft = '',
+  running = false,
+  threadPresent = true,
+  composerPresent = true,
+  loginForm = false,
+  disabledEditor = false,
+  localized = false,
+  prehydration = false,
+  readyState = 'complete',
+} = {}) {
   let sent = 0;
   class Composer extends EventTarget {
     get value() { return this.text; }
     set value(value) { this.text = value; }
+    getAttribute(name) {
+      if (name === 'aria-label') return localized ? 'Pesan' : 'Message';
+      return null;
+    }
+    closest(selector) { return prehydration && selector === 'form' ? chrome : null; }
   }
-  const composer = new Composer();
-  composer.value = draft;
+  const editor = new Composer();
+  editor.tagName = 'TEXTAREA';
+  editor.disabled = disabledEditor;
+  editor.value = draft;
   const chrome = {
     querySelector(selector) {
-      if (selector.startsWith('textarea')) return composer;
-      if (selector.includes('Stop')) return running ? { disabled: false } : null;
-      if (selector.includes('Send') && composer.value && !running) {
-        return { disabled: false, getAttribute: () => null, click() { sent++; composer.value = ''; } };
+      if (selector.startsWith('textarea')) {
+        if (selector.includes('[aria-label="Message"]') && localized) return null;
+        return editor;
+      }
+      const stopLabel = localized ? '[aria-label="Hentikan"]' : '[aria-label="Stop"]';
+      if (selector.includes(stopLabel) && running) {
+        return { disabled: false, getAttribute: () => null };
+      }
+      const sendLabel = localized ? '[aria-label="Kirim"]' : '[aria-label="Send"]';
+      if (selector.includes(sendLabel) && editor.value && !running) {
+        return { disabled: false, getAttribute: () => null, click() { sent++; editor.value = ''; } };
       }
       return null;
     },
   };
   const document = {
+    readyState,
     querySelector(selector) {
-      if (selector === '#hatch-chat-scroll') return { querySelectorAll: () => messages };
-      if (selector === '[data-hatch-composer-chrome]') return chrome;
+      if (threadPresent && selector.includes('#hatch-chat-scroll')) {
+        return { querySelectorAll: () => messages };
+      }
+      if (composerPresent && !prehydration && selector === '[data-hatch-composer-chrome]') return chrome;
+      if (composerPresent && prehydration && selector === 'textarea[data-hatch-composer-prehydration-input]') return editor;
+      if (loginForm && selector.includes('autocomplete="current-password"')) return {};
       return null;
     },
   };
   const bridge = vm.runInNewContext(source, {
-    document, location: { origin, pathname: '/' }, HTMLTextAreaElement: Composer, Event,
+    document, location: { origin, pathname }, HTMLTextAreaElement: Composer, Event,
   });
-  return { call: (action, data = {}) => JSON.parse(bridge(action, data)), count: () => sent };
+  return {
+    call: (action, data = {}) => JSON.parse(bridge(action, data)),
+    count: () => sent,
+    showThread: () => { threadPresent = true; },
+  };
 }
 
 function message(role, text, streaming = false) {
@@ -94,4 +130,39 @@ test('capture the matching reply without mixing in the preceding and next turns'
   assert.deepEqual(muse.call('read', { marker: '[turn-2]' }), {
     state: 'observed', generating: false, text: 'first block\n\nsecond block',
   });
+});
+
+test('send from the mobile composer before its chat history mounts', () => {
+  const currentTurn = [];
+  const muse = page({ messages: currentTurn, localized: true, threadPresent: false });
+  assert.equal(muse.call('probe').state, 'ready');
+  assert.equal(muse.call('write', { prompt: '[new-turn] halo' }).state, 'written');
+  assert.equal(muse.call('send', { prompt: '[new-turn] halo' }).state, 'clicked');
+  assert.equal(muse.call('read', { marker: '[new-turn]' }).state, 'unavailable');
+
+  currentTurn.push(message('user', '[new-turn] halo'), message('assistant', 'Halo juga'));
+  muse.showThread();
+  assert.deepEqual(muse.call('read', { marker: '[new-turn]' }), {
+    state: 'observed', generating: false, text: 'Halo juga',
+  });
+  assert.equal(muse.count(), 1);
+});
+
+test('reuse the marked Muse input and scope Send to its own form', () => {
+  const muse = page({ prehydration: true, threadPresent: false });
+  assert.equal(muse.call('probe').state, 'ready');
+  assert.equal(muse.call('write', { prompt: 'halo' }).state, 'written');
+  assert.equal(muse.call('send', { prompt: 'halo' }).state, 'clicked');
+  assert.equal(muse.count(), 1);
+});
+
+test('distinguish signed-out, non-chat, and still-loading pages', () => {
+  const empty = { composerPresent: false, threadPresent: false };
+  assert.equal(page({ ...empty, pathname: '/settings' }).call('probe').state, 'off_chat');
+  assert.equal(page({ ...empty, pathname: '/settings', readyState: 'interactive' }).call('probe').state, 'loading');
+  assert.equal(page({ ...empty, pathname: '/auth/sign-in' }).call('probe').state, 'login');
+  assert.equal(page({ ...empty, loginForm: true }).call('probe').state, 'login');
+  assert.equal(page(empty).call('probe').state, 'loading');
+  assert.equal(page({ disabledEditor: true }).call('probe').state, 'loading');
+  assert.equal(page({ ...empty, pathname: '/settings' }).call('write', { prompt: 'halo' }).state, 'unavailable');
 });

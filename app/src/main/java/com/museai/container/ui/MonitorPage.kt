@@ -3,6 +3,7 @@ package com.museai.container.ui
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,10 +23,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Cookie
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,7 +71,7 @@ fun MonitorPage(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 112.dp),
+        contentPadding = PaddingValues(bottom = 126.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "monitor_header", contentType = "header") {
@@ -92,10 +101,9 @@ fun MonitorPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Performa & Koneksi",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MuseColors.TextSecondary
+                            MonitorSectionHeading(
+                                icon = Icons.Rounded.BarChart, title = "Performa & Koneksi",
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = telemetry.lastUpdatedText,
@@ -110,7 +118,7 @@ fun MonitorPage(
                         ) {
                             val primaryMetric = when {
                                 telemetry.isProbing -> "..."
-                                telemetry.museOnline == true -> "${telemetry.museLatencyMs ?: 0}"
+                                telemetry.museOnline == true -> telemetry.museLatencyMs?.toString() ?: "—"
                                 telemetry.museOnline == false -> "Off"
                                 else -> "${telemetry.appHeapUsedMb}"
                             }
@@ -122,7 +130,7 @@ fun MonitorPage(
                             }
                             Text(
                                 text = primaryMetric,
-                                style = MaterialTheme.typography.displaySmall.copy(fontSize = 36.sp),
+                                style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp, fontWeight = FontWeight.Bold),
                                 color = if (telemetry.museOnline == false) MuseColors.StatusDanger else MuseColors.TextPrimary
                             )
                             Text(
@@ -133,35 +141,17 @@ fun MonitorPage(
                             )
                         }
 
+                        HorizontalDivider(color = MuseColors.BorderSubtle)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val ramDots = ((telemetry.deviceRamPercent / 100f) * 15f).toInt().coerceIn(1, 15)
-                            val storageRatio = (telemetry.profileStorageBytes.toFloat() / (256f * 1024f * 1024f)).coerceIn(0.08f, 1f)
-                            val storageDots = (storageRatio * 15f).toInt().coerceIn(1, 15)
-                            val heapRatio = (telemetry.appHeapUsedMb.toFloat() / telemetry.appHeapMaxMb.coerceAtLeast(1)).coerceIn(0.08f, 1f)
-                            val heapDots = (heapRatio * 15f).toInt().coerceIn(1, 15)
-
-                            DotMetricColumn(
-                                icon = Icons.Rounded.Memory,
-                                value = "${telemetry.deviceRamPercent}% RAM HP",
-                                filledDots = ramDots,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DotMetricColumn(
-                                icon = Icons.Rounded.Storage,
-                                value = formatBytes(telemetry.profileStorageBytes),
-                                filledDots = storageDots,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DotMetricColumn(
-                                icon = Icons.Rounded.Language,
-                                value = "${telemetry.appHeapUsedMb} MB App",
-                                filledDots = heapDots,
-                                onClick = onRefreshTelemetry,
-                                modifier = Modifier.weight(1f)
-                            )
+                            MonitorMetric(Icons.Rounded.Memory, "${telemetry.deviceRamPercent}%", "RAM HP", Modifier.weight(1f))
+                            VerticalDivider(Modifier.height(31.dp), color = MuseColors.BorderSubtle)
+                            MonitorMetric(Icons.Rounded.Storage, formatBytes(telemetry.profileStorageBytes), "Memori", Modifier.weight(1.16f))
+                            VerticalDivider(Modifier.height(31.dp), color = MuseColors.BorderSubtle)
+                            MonitorMetric(Icons.Rounded.Language, "${telemetry.appHeapUsedMb} MB", "App", Modifier.weight(0.95f), onRefreshTelemetry)
                         }
                     }
                 }
@@ -187,21 +177,12 @@ fun MonitorPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "Ringkasan Mingguan",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextMuted
-                                )
-                                Text(
-                                    text = "Aktivitas 7 Hari",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = MuseColors.TextPrimary
-                                )
-                            }
+                            MonitorSectionHeading(
+                                icon = Icons.Rounded.CalendarToday,
+                                title = "Aktivitas 7 Hari",
+                                subtitle = "Ringkasan Mingguan",
+                                modifier = Modifier.weight(1f)
+                            )
                             Surface(
                                 shape = CircleShape,
                                 color = MuseColors.AccentSoft
@@ -215,7 +196,16 @@ fun MonitorPage(
                             }
                         }
 
-                        CapsuleBarChart(dailyActivity = dailyActivity)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { CapsuleBarChart(dailyActivity = dailyActivity) }
+                            VerticalDivider(Modifier.height(58.dp), color = MuseColors.BorderSubtle)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("$weekTotal", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MuseColors.TextPrimary)
+                                Text("Total Sesi", style = MaterialTheme.typography.labelSmall, color = MuseColors.TextSecondary)
+                            }
+                        }
                     }
                 }
             }
@@ -240,10 +230,9 @@ fun MonitorPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Status, Sesi & Kuota",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MuseColors.TextPrimary
+                            MonitorSectionHeading(
+                                icon = Icons.Rounded.Layers, title = "Status, Sesi & Kuota",
+                                modifier = Modifier.weight(1f)
                             )
                             if (warmAccountIds.isNotEmpty()) {
                                 Surface(
@@ -266,18 +255,21 @@ fun MonitorPage(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CompactStatTile(
+                                icon = Icons.Rounded.Memory,
                                 label = "Tab RAM",
                                 value = "${warmAccountIds.size}/${accounts.size}",
                                 valueColor = if (warmAccountIds.isNotEmpty()) MuseColors.StatusLiveText else MuseColors.TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             CompactStatTile(
+                                icon = Icons.Rounded.Cookie,
                                 label = "Cookie Login",
                                 value = "${cookieAccountIds.size}/${accounts.size}",
                                 valueColor = if (cookieAccountIds.isNotEmpty()) MuseColors.StatusInfoText else MuseColors.TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             CompactStatTile(
+                                icon = Icons.Rounded.Sync,
                                 label = "Kuota Sync",
                                 value = "$syncedCount/${accounts.size}",
                                 valueColor = if (syncedCount > 0) MuseColors.AccentText else MuseColors.TextPrimary,
@@ -315,7 +307,7 @@ fun MonitorPage(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            AccountAvatar(account = account, size = 34.dp, showLiveDot = isWarm)
+                                            AccountAvatar(account = account, size = 38.dp, showLiveDot = isWarm)
                                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -328,30 +320,7 @@ fun MonitorPage(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
-                                                    if (account.unreadCount > 0) {
-                                                        Surface(
-                                                            shape = CircleShape,
-                                                            color = MuseColors.StatusDanger
-                                                        ) {
-                                                            Row(
-                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = Icons.Rounded.MarkChatUnread,
-                                                                    contentDescription = "Pesan baru",
-                                                                    tint = Color.White,
-                                                                    modifier = Modifier.size(11.dp)
-                                                                )
-                                                                Text(
-                                                                    text = "${account.unreadCount}",
-                                                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                                                    color = Color.White
-                                                                )
-                                                            }
-                                                        }
-                                                    }
+                                                    AccountUnreadBadge(account.unreadCount)
                                                 }
                                                 val stateText = buildString {
                                                     append(if (isWarm) "RAM Aktif" else "Standby")
@@ -371,14 +340,14 @@ fun MonitorPage(
 
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Surface(
-                                                onClick = { onSyncAccountQuota(account) },
+                                                onClick = { if (isWarm) onSyncAccountQuota(account) else onOpenAccount(account) },
                                                 shape = CircleShape,
-                                                color = if (isWarm) MuseColors.AccentSoft else MuseColors.SurfaceWhite
+                                                color = if (isWarm) MuseColors.AccentSoft else MuseColors.Accent
                                             ) {
                                                 Text(
                                                     text = if (isWarm) "Sync" else "Buka",
                                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                    color = if (isWarm) MuseColors.AccentText else MuseColors.TextPrimary,
+                                                    color = if (isWarm) MuseColors.AccentText else Color.White,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                                 )
                                             }
@@ -487,42 +456,35 @@ fun MonitorPage(
 }
 
 @Composable
-private fun DotMetricColumn(
-    icon: ImageVector,
-    value: String,
-    filledDots: Int,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        DotMatrixIndicator(
-            filledCount = filledDots,
-            totalSlots = 15,
-            columns = 5
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MuseColors.TextMuted,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelMedium,
-                color = MuseColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+private fun MonitorSectionHeading(icon: ImageVector, title: String, modifier: Modifier = Modifier, subtitle: String? = null) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = RoundedCornerShape(11.dp), color = MuseColors.SurfaceSoft) {
+            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = MuseColors.AccentText, modifier = Modifier.size(21.dp))
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (subtitle != null) Text(subtitle, color = MuseColors.TextSecondary,
+                style = MaterialTheme.typography.labelSmall, maxLines = 2)
+            Text(title, color = MuseColors.TextPrimary, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun MonitorMetric(icon: ImageVector, value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Row(modifier.clip(RoundedCornerShape(8.dp))
+        .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+        .padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(icon, null, tint = MuseColors.TextSecondary, modifier = Modifier.size(17.dp))
+        Column(Modifier.weight(1f)) {
+            Text(value, color = MuseColors.TextPrimary,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = MuseColors.TextSecondary, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -530,74 +492,35 @@ private fun DotMetricColumn(
 @Composable
 private fun CapsuleBarChart(dailyActivity: List<DailyActivityPoint>) {
     val maxCount = dailyActivity.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
-    val barPalette = listOf(
-        MuseColors.BarViolet,
-        MuseColors.BarBlue,
-        MuseColors.BarOlive,
-        MuseColors.BarOchre,
-        MuseColors.BarOrange
-    )
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.Bottom) {
         dailyActivity.forEachIndexed { index, point ->
             val isToday = index == dailyActivity.lastIndex
-            val fraction = if (point.count == 0) 0.16f else (point.count.toFloat() / maxCount).coerceIn(0.26f, 1f)
-            val animatedHeight by animateFloatAsState(
-                targetValue = fraction,
-                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-                label = "capsule_bar_$index"
-            )
-            val barColor = when {
+            val fraction = if (point.count == 0) 0.17f else (point.count.toFloat() / maxCount).coerceIn(0.30f, 1f)
+            val height by animateFloatAsState(fraction, tween(360, easing = FastOutSlowInEasing),
+                label = "monitor_chart_$index")
+            val tint = when {
                 point.count == 0 -> MuseColors.SurfaceMuted
-                isToday -> MuseColors.BarOrange
-                else -> barPalette[index % barPalette.size]
+                isToday -> MuseColors.Accent
+                else -> MuseColors.AccentBorder
             }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(132.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MuseColors.SurfaceSoft),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.fillMaxWidth().height(59.dp), contentAlignment = Alignment.BottomCenter) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(animatedHeight)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(barColor),
-                        contentAlignment = Alignment.BottomCenter
+                        Modifier.fillMaxWidth(0.77f).fillMaxHeight(height).clip(CircleShape).background(tint),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "${point.count}",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = if (point.count > 0) Color.White else MuseColors.TextMuted,
-                            modifier = Modifier.padding(bottom = 6.dp)
+                        if (point.count > 0 && height > 0.43f) Text(
+                            point.count.toString(), color = Color.White,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1
                         )
                     }
                 }
-                Text(
-                    text = point.dayLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 11.sp,
-                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium
-                    ),
-                    color = if (isToday) MuseColors.TextPrimary else MuseColors.TextMuted,
-                    maxLines = 1
-                )
+                Text(point.dayLabel, style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal),
+                    color = if (isToday) MuseColors.TextPrimary else MuseColors.TextSecondary, maxLines = 1)
             }
         }
     }
@@ -605,43 +528,21 @@ private fun CapsuleBarChart(dailyActivity: List<DailyActivityPoint>) {
 
 @Composable
 private fun CompactStatTile(
+    icon: ImageVector,
     label: String,
     value: String,
     valueColor: Color,
-    showMessageIcon: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MuseColors.SurfaceSoft)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-            color = MuseColors.TextMuted,
-            maxLines = 1
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (showMessageIcon) {
-                Icon(
-                    imageVector = Icons.Rounded.MarkChatUnread,
-                    contentDescription = null,
-                    tint = valueColor,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = valueColor,
-                maxLines = 1
-            )
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(MuseColors.SurfaceSoft)
+        .heightIn(min = 62.dp).padding(horizontal = 7.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(icon, null, tint = MuseColors.TextSecondary, modifier = Modifier.size(13.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall,
+                color = MuseColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        Text(value, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = valueColor, maxLines = 1)
     }
 }

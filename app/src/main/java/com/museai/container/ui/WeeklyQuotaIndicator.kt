@@ -20,9 +20,14 @@ internal fun isWeeklyQuotaLow(remaining: Int): Boolean = remaining <= 20
 
 /** A visual companion to the existing numeric label, not a separate screen-reader stop. */
 @Composable
-internal fun WeeklyQuotaIndicator(remaining: Int, onGradient: Boolean = false) {
+internal fun WeeklyQuotaIndicator(
+    remaining: Int,
+    onGradient: Boolean = false,
+    expanded: Boolean = false,
+    normalColor: Color? = null
+) {
     val amber = Color(0xFFF0A43A)
-    val blue = if (onGradient) Color(0xFF94C3FF) else MuseColors.BarBlue
+    val blue = normalColor ?: if (onGradient) Color(0xFF94C3FF) else MuseColors.BarBlue
     val track = when {
         onGradient -> Color(0xFF172339).copy(alpha = 0.60f)
         remaining == 0 -> amber.copy(alpha = 0.30f)
@@ -30,9 +35,9 @@ internal fun WeeklyQuotaIndicator(remaining: Int, onGradient: Boolean = false) {
     }
     Box(
         modifier = Modifier
-            .widthIn(max = if (onGradient) 118.dp else 92.dp)
+            .then(if (expanded) Modifier else Modifier.widthIn(max = if (onGradient) 118.dp else 92.dp))
             .fillMaxWidth()
-            .height(3.dp)
+            .height(if (expanded) 7.dp else 3.dp)
             .clip(CircleShape)
             .background(track)
     ) {

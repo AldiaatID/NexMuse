@@ -25,6 +25,16 @@ jobs:
           packages: platforms;android-34 build-tools;34.0.0
       - run: node --test tests/muse-group.test.cjs
       - run: bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Report Android lint errors
+        if: failure()
+        shell: bash
+        run: |
+          for variant in debug release; do
+            report="app/build/intermediates/lint_intermediate_text_report/$variant/lintReport${variant^}/lint-results-$variant.txt"
+            if [[ -f "$report" ]]; then
+              grep -A 2 'Error:' "$report" || true
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: NexMuse-QA

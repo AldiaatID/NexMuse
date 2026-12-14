@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var accounts by mutableStateOf<List<MuseAccount>>(emptyList())
-    private var selectedHomeTab by mutableStateOf(HomeTab.GROUP_ROOM)
+    private var selectedHomeTab by mutableStateOf(HomeTab.ACCOUNTS)
     private var selectedFilter by mutableStateOf(AccountFilter.ALL)
     private var activeAccountId by mutableStateOf<String?>(null)
     private var showAddSheet by mutableStateOf(false)
@@ -207,8 +207,8 @@ class MainActivity : ComponentActivity() {
                             selectedHomeTab == HomeTab.GROUP_ROOM && groupRoom.activeMentionQuery() != null -> {
                                 groupRoom.dismissMentionQuery()
                             }
-                            selectedHomeTab != HomeTab.GROUP_ROOM -> {
-                                selectedHomeTab = HomeTab.GROUP_ROOM
+                            selectedHomeTab != HomeTab.ACCOUNTS -> {
+                                selectedHomeTab = HomeTab.ACCOUNTS
                             }
                             groupRoom.activeDispatchAccountIds.isNotEmpty() -> {
                                 Toast.makeText(

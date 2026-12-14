@@ -5,29 +5,30 @@ import android.os.Build
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
+import java.util.Properties
 
 @Immutable
 data class AppUpdateInfo(
     val latestVersion: String,
     val releaseTitle: String,
-    val releaseNotes: String,
     val apkSizeBytes: Long,
-    val releasePageUrl: String
+    val releasePageUrl: String,
+    val apkDownloadUrl: String
 )
 
 sealed interface UpdateCheckResult {
     data class Available(val info: AppUpdateInfo) : UpdateCheckResult
     data class UpToDate(val currentVersion: String) : UpdateCheckResult
+    data object NoRelease : UpdateCheckResult
     data class Error(val message: String) : UpdateCheckResult
 }
 
 object GitHubUpdateManager {
     const val REPOSITORY = "AldiaatID/NexMuse"
     const val RELEASES_PAGE = "https://github.com/$REPOSITORY/releases"
-    private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPOSITORY/releases/latest"
+    private const val UPDATE_MANIFEST = "$RELEASES_PAGE/latest/download/update.properties"
     private const val APK_FILENAME = "NexMuse.apk"
 
     fun getInstalledVersionName(context: Context): String {
@@ -45,92 +46,83 @@ object GitHubUpdateManager {
         }.getOrDefault("1.0.0")
     }
 
-    suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(
+        currentVersion: String,
+        currentVersionCode: Int
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
-                instanceFollowRedirects = true
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "NexMuse-Android/$currentVersion")
-            }
-
-            try {
-                val code = conn.responseCode
-                if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                    return@withContext UpdateCheckResult.UpToDate(currentVersion)
-                }
-                if (code !in 200..299) {
-                    return@withContext UpdateCheckResult.Error("GitHub merespons HTTP $code")
-                }
-
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(body)
-                val tag = json.optString("tag_name", "").trim()
-                if (!tag.matches(Regex("""v[0-9]+(?:\.[0-9]+)*"""))) {
-                    return@withContext UpdateCheckResult.UpToDate(currentVersion)
-                }
-
-                val latestNumeric = extractNumericVersion(tag)
-                if (!isNewerVersion(latestNumeric, currentVersion)) {
-                    return@withContext UpdateCheckResult.UpToDate(currentVersion)
-                }
-
-                val assets = json.optJSONArray("assets")
-                val expectedApkUrl = "$RELEASES_PAGE/download/$tag/$APK_FILENAME"
-                var apkFound = false
-                var apkSize = 0L
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val item = assets.optJSONObject(i) ?: continue
-                        val name = item.optString("name", "")
-                        if (name == APK_FILENAME && item.optString("browser_download_url") == expectedApkUrl) {
-                            apkFound = true
-                            apkSize = item.optLong("size", 0L)
-                            break
-                        }
-                    }
-                }
-
-                if (!apkFound) {
-                    return@withContext UpdateCheckResult.Error("Rilis $tag belum memiliki file APK")
-                }
-
-                val title = json.optString("name", "").trim().ifEmpty { "NexMuse $tag" }
-                val notes = json.optString("body", "").trim()
-
-                UpdateCheckResult.Available(
-                    AppUpdateInfo(
-                        latestVersion = latestNumeric,
-                        releaseTitle = title,
-                        releaseNotes = notes,
-                        apkSizeBytes = apkSize,
-                        releasePageUrl = "$RELEASES_PAGE/tag/$tag"
-                    )
-                )
-            } finally {
-                conn.disconnect()
+            val metadata = readReleaseManifest()
+            if (metadata == null) {
+                UpdateCheckResult.NoRelease
+            } else {
+                readUpdateInfo(metadata, currentVersion, currentVersionCode)
             }
         }.getOrElse { err ->
             UpdateCheckResult.Error(err.localizedMessage ?: "Gagal terhubung ke GitHub")
         }
     }
 
-    private fun extractNumericVersion(raw: String): String {
-        val match = Regex("""(\d+(?:\.\d+)*)""").find(raw)
-        return match?.groupValues?.getOrNull(1) ?: raw.trimStart('v', 'V')
+    private fun readReleaseManifest(): Properties? {
+        var url = URI(UPDATE_MANIFEST)
+        repeat(5) {
+            require(isReleaseUrl(url)) { "Alamat update GitHub tidak valid." }
+            val conn = (url.toURL().openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "NexMuse-Android")
+            }
+            try {
+                when (val code = conn.responseCode) {
+                    HttpURLConnection.HTTP_OK -> return Properties().apply {
+                        conn.inputStream.bufferedReader(Charsets.UTF_8).use(::load)
+                    }
+                    HttpURLConnection.HTTP_NOT_FOUND -> return null
+                    301, 302, 303, 307, 308 -> {
+                        val destination = conn.getHeaderField("Location") ?: error("Alamat rilis GitHub tidak ditemukan.")
+                        url = url.resolve(destination)
+                    }
+                    else -> error("Pengecekan update gagal. Coba lagi atau buka Releases.")
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        error("Terlalu banyak pengalihan saat mengecek update.")
     }
 
-    internal fun isNewerVersion(latest: String, current: String): Boolean {
-        val latestParts = extractNumericVersion(latest).split(".").map { it.toIntOrNull() ?: 0 }
-        val currentParts = extractNumericVersion(current).split(".").map { it.toIntOrNull() ?: 0 }
-        val maxLen = maxOf(latestParts.size, currentParts.size)
-        for (i in 0 until maxLen) {
-            val l = latestParts.getOrElse(i) { 0 }
-            val c = currentParts.getOrElse(i) { 0 }
-            if (l != c) return l > c
+    internal fun isReleaseUrl(url: URI): Boolean =
+        url.scheme == "https" && url.userInfo == null && (url.port == -1 || url.port == 443) &&
+            when (url.host) {
+                "github.com" -> url.path.startsWith("/$REPOSITORY/releases/")
+                "release-assets.githubusercontent.com", "objects.githubusercontent.com" -> true
+                else -> false
+            }
+
+    internal fun readUpdateInfo(
+        metadata: Properties,
+        currentVersion: String,
+        currentVersionCode: Int
+    ): UpdateCheckResult {
+        val version = metadata.getProperty("versionName", "")
+        val versionCode = metadata.getProperty("versionCode")?.toIntOrNull()
+        val size = metadata.getProperty("sizeBytes")?.toLongOrNull()
+        if (!version.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+""")) ||
+            versionCode == null || versionCode <= 0 || size == null || size <= 0
+        ) {
+            return UpdateCheckResult.Error("Informasi rilis GitHub tidak valid.")
         }
-        return false
+        if (versionCode <= currentVersionCode) return UpdateCheckResult.UpToDate(currentVersion)
+
+        val tag = "v$version"
+        return UpdateCheckResult.Available(
+            AppUpdateInfo(
+                latestVersion = version,
+                releaseTitle = "NexMuse $tag",
+                apkSizeBytes = size,
+                releasePageUrl = "$RELEASES_PAGE/tag/$tag",
+                apkDownloadUrl = "$RELEASES_PAGE/download/$tag/$APK_FILENAME"
+            )
+        )
     }
 }

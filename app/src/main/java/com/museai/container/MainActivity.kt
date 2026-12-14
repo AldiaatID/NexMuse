@@ -288,7 +288,7 @@ class MainActivity : ComponentActivity() {
                         onCheckUpdateClick = { checkForAppUpdate(manual = true) },
                         onOpenUpdateDialog = { showUpdateDialog = true },
                         onDismissUpdateDialog = { showUpdateDialog = false },
-                        onOpenUpdateRelease = ::openUpdateRelease,
+                        onDownloadUpdate = ::openUpdateDownload,
                         onToggleCardSound = { enabled ->
                             cardSoundEnabled = enabled
                             CardSoundEffects.enabled = enabled
@@ -806,7 +806,7 @@ class MainActivity : ComponentActivity() {
             updateStatusMessage = "Memeriksa rilis terbaru di GitHub..."
         }
         lifecycleScope.launch {
-            when (val result = GitHubUpdateManager.checkForUpdate(installedVersion)) {
+            when (val result = GitHubUpdateManager.checkForUpdate(installedVersion, BuildConfig.VERSION_CODE)) {
                 is UpdateCheckResult.Available -> {
                     availableUpdate = result.info
                     updateStatusMessage = "Update v${result.info.latestVersion} tersedia"
@@ -825,6 +825,10 @@ class MainActivity : ComponentActivity() {
                         ).show()
                     }
                 }
+                UpdateCheckResult.NoRelease -> {
+                    availableUpdate = null
+                    updateStatusMessage = "Belum ada rilis resmi di GitHub."
+                }
                 is UpdateCheckResult.Error -> {
                     if (manual) {
                         updateStatusMessage = result.message
@@ -836,12 +840,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openUpdateRelease() {
+    private fun openUpdateDownload() {
         val info = availableUpdate ?: return
         runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkDownloadUrl)))
         }.onFailure {
-            Toast.makeText(this, "Halaman rilis GitHub tidak dapat dibuka.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Unduhan APK GitHub tidak dapat dibuka.", Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -49,8 +49,8 @@ android {
         applicationId = "com.aldiaatid.nexfora.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.5.1"
+        versionCode = 11
+        versionName = "1.5.2"
 
         buildConfigField("String", "SPACE_MASK_HEX", "\"$spaceMaskHex\"")
         buildConfigField("String", "SPACE_EP_HEX", "\"$spaceEndpointHex\"")
@@ -73,7 +73,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".qa.preview"
-            resValue("string", "app_name", "Nexfora Muse Multi QA")
+            resValue("string", "app_name", "Nexfora Multi Muse QA")
         }
         release {
             isMinifyEnabled = true

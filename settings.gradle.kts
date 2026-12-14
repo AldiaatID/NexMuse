@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NexforaMuseMulti"
+rootProject.name = "NexMuse"
 include(":app")

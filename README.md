@@ -1,6 +1,6 @@
-# Nexfora Muse Multi
+# NexMuse
 
-Aplikasi Android untuk login ke beberapa akun [Muse](https://muse.ai/) dari satu perangkat dan mengobrol dengan akun tersebut di satu ruang. Fork dari [peraja/muse-multi](https://github.com/peraja/muse-multi), berdasarkan Muse Multi 1.4.0.
+Aplikasi Android untuk login ke beberapa akun [Muse](https://muse.ai/) dari satu perangkat dan mengobrol dengan akun tersebut di satu ruang. Dikembangkan dari [Muse Multi 1.4.0 karya peraja](https://github.com/peraja/muse-multi) dengan lisensi MIT.
 
 ## Cara pakai
 
@@ -22,11 +22,11 @@ node --test tests/muse-group.test.cjs
 bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-APK debug 1.5.1 memakai ID paket `com.aldiaatid.nexfora.musemulti.qa.preview`, sehingga dapat dipasang berdampingan dengan QA 1.5.0 dan edisi produksi. Masuk ke akun Muse di setiap edisi yang digunakan karena sesi dan riwayat tersimpan di paket masing-masing. Edisi produksi Nexfora memakai `com.aldiaatid.nexfora.musemulti`. Data dari APK hulu `com.peraja.musemulti` tetap berada di paket hulu.
+Edisi produksi NexMuse memakai ID paket `com.aldiaatid.nexmuse`. APK uji 1.5.3 memakai `com.aldiaatid.nexmuse.preview.v12` sehingga dapat dipasang berdampingan dengan versi lama. Setiap aplikasi menyimpan sesi dan riwayat di paketnya sendiri, jadi NexMuse memerlukan login Muse tersendiri.
 
-[GitHub Actions](https://github.com/AldiaatID/muse-multi/actions) membangun APK QA pada push dan PR. Untuk rilis, simpan keystore produksi yang sama sebagai secret `NEXFORA_MUSE_KEYSTORE_B64`, `NEXFORA_MUSE_STORE_PASSWORD`, dan `NEXFORA_MUSE_KEY_PASSWORD`. Set variabel `NEXFORA_MUSE_KEY_ALIAS` dan `NEXFORA_MUSE_SIGNER_SHA256` menggunakan alias dan SHA-256 sertifikat produksi. Keystore dan kata sandi tidak masuk Git. Untuk build lokal gunakan `keystore.properties.example` sebagai acuan.
+[GitHub Actions](https://github.com/AldiaatID/NexMuse/actions) membangun APK QA pada push dan PR. Untuk rilis, simpan keystore produksi yang sama sebagai secret `NEXFORA_MUSE_KEYSTORE_B64`, `NEXFORA_MUSE_STORE_PASSWORD`, dan `NEXFORA_MUSE_KEY_PASSWORD`. Set variabel `NEXFORA_MUSE_KEY_ALIAS` dan `NEXFORA_MUSE_SIGNER_SHA256` menggunakan alias dan SHA-256 sertifikat produksi. Keystore dan kata sandi tidak masuk Git. Untuk build lokal gunakan `keystore.properties.example` sebagai acuan.
 
-Setelah pengujian Android dan akun Muse lulus, tag commit yang diuji dengan `v<versionName>`. Workflow memeriksa sertifikat dan versi APK lalu membuat draf [GitHub Release](https://github.com/AldiaatID/muse-multi/releases). Publikasikan draf setelah verifikasi akhir. Pertahankan ID paket dan sertifikat produksi, lalu naikkan `versionCode` pada setiap update untuk menjaga sesi dan riwayat. Pemeriksa update memverifikasi paket, versi, dan sertifikat sebelum membuka installer Android.
+Setelah pengujian Android dan akun Muse lulus, tag commit yang diuji dengan `v<versionName>`. Workflow memeriksa sertifikat dan versi APK lalu membuat draf [GitHub Release](https://github.com/AldiaatID/NexMuse/releases). Publikasikan draf setelah verifikasi akhir. Pertahankan ID paket dan sertifikat produksi, lalu naikkan `versionCode` pada setiap update untuk menjaga sesi dan riwayat. Pemeriksa update memverifikasi paket, versi, dan sertifikat sebelum membuka installer Android.
 
 ## Batas integrasi
 

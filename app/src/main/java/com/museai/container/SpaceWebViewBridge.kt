@@ -133,30 +133,39 @@ internal class SpaceWebViewBridge(
         val payload = JSONObject().put("marker", marker)
         var text = ""
         var generating = false
-        var unchangedSince = started
-        var acknowledged = false
+        var lastObservedAt: Long? = null
+        var lastProgressAt = started
         while (SystemClock.elapsedRealtime() - started < 360_000L) {
             val state = evaluate(view, "read", payload)
             val now = SystemClock.elapsedRealtime()
             when (state?.optString("state")) {
                 "observed" -> {
-                    acknowledged = true
+                    if (lastObservedAt == null) lastProgressAt = now
+                    lastObservedAt = now
                     val nextText = state.optString("text")
                     val nextGenerating = state.optBoolean("generating")
                     if (nextText != text || nextGenerating != generating) {
                         text = nextText
                         generating = nextGenerating
-                        unchangedSince = now
+                        lastProgressAt = now
                         onActivity(generating, text)
                     }
-                    if (text.isNotBlank() && !generating && now - unchangedSince >= 1_600L) {
+                    if (text.isNotBlank() && !generating && now - lastProgressAt >= 1_600L) {
                         return text
                     }
                 }
                 "outside" -> error("Halaman Muse berpindah saat memproses pesan.")
             }
-            if (!acknowledged && now - started >= 20_000L) {
+            val lastSeen = lastObservedAt
+            if (lastSeen == null && now - started >= 20_000L) {
                 error("Muse belum menampilkan pesan yang dikirim. Periksa chat akun sebelum mengirim ulang.")
+            }
+            if (lastSeen != null && now - lastSeen >= 20_000L) {
+                error("Giliran ini tidak terbaca lagi di halaman Muse. Periksa chat akun.")
+            }
+            if (lastSeen != null && now - lastProgressAt >= 90_000L) {
+                if (text.isBlank()) error("Muse menerima pesan, tetapi belum menampilkan balasan setelah 90 detik. Periksa chat akun.")
+                error("Balasan Muse berhenti berubah selama 90 detik. Periksa chat akun.")
             }
             delay(if (generating || now - started < 12_000L) 400L else 900L)
         }

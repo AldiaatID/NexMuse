@@ -46,7 +46,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
@@ -112,10 +111,6 @@ class MainActivity : ComponentActivity() {
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
     private var updateStatusMessage by mutableStateOf<String?>(null)
-    private var isDownloadingUpdate by mutableStateOf(false)
-    private var downloadProgress by mutableIntStateOf(0)
-    private var downloadError by mutableStateOf<String?>(null)
-    private var downloadedApkFile by mutableStateOf<File?>(null)
     private var cardSoundEnabled by mutableStateOf(true)
     private var backgroundMonitorEnabled by mutableStateOf(true)
 
@@ -288,18 +283,12 @@ class MainActivity : ComponentActivity() {
                         showUpdateDialog = showUpdateDialog,
                         isCheckingUpdate = isCheckingUpdate,
                         updateStatusMessage = updateStatusMessage,
-                        isDownloadingUpdate = isDownloadingUpdate,
-                        downloadProgress = downloadProgress,
-                        downloadError = downloadError,
-                        hasDownloadedApk = downloadedApkFile?.exists() == true,
                         cardSoundEnabled = cardSoundEnabled,
                         backgroundMonitorEnabled = backgroundMonitorEnabled,
                         onCheckUpdateClick = { checkForAppUpdate(manual = true) },
                         onOpenUpdateDialog = { showUpdateDialog = true },
-                        onDismissUpdateDialog = {
-                            if (!isDownloadingUpdate) showUpdateDialog = false
-                        },
-                        onStartUpdateDownload = { startOrInstallUpdate() },
+                        onDismissUpdateDialog = { showUpdateDialog = false },
+                        onOpenUpdateRelease = ::openUpdateRelease,
                         onToggleCardSound = { enabled ->
                             cardSoundEnabled = enabled
                             CardSoundEffects.enabled = enabled
@@ -847,32 +836,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startOrInstallUpdate() {
+    private fun openUpdateRelease() {
         val info = availableUpdate ?: return
-        val existingFile = downloadedApkFile
-        if (existingFile != null && existingFile.exists()) {
-            GitHubUpdateManager.installApk(this, existingFile)
-            return
-        }
-        if (isDownloadingUpdate) return
-
-        isDownloadingUpdate = true
-        downloadProgress = 0
-        downloadError = null
-
-        lifecycleScope.launch {
-            val result = GitHubUpdateManager.downloadApk(
-                context = this@MainActivity,
-                info = info,
-                onProgress = { pct -> downloadProgress = pct }
-            )
-            isDownloadingUpdate = false
-            result.onSuccess { apkFile ->
-                downloadedApkFile = apkFile
-                GitHubUpdateManager.installApk(this@MainActivity, apkFile)
-            }.onFailure { err ->
-                downloadError = err.localizedMessage ?: "Gagal mengunduh file APK"
-            }
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releasePageUrl)))
+        }.onFailure {
+            Toast.makeText(this, "Halaman rilis GitHub tidak dapat dibuka.", Toast.LENGTH_SHORT).show()
         }
     }
 

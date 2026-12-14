@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, dev/nexmuse, dev/fix-group-play-protect]
+    branches: [main, dev/nexmuse, dev/nexmuse-update]
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -70,7 +70,7 @@ jobs:
           path: dist/NexMuse.apk
 
       - name: Build the unsigned review APK
-        if: github.ref == 'refs/heads/dev/fix-group-play-protect'
+        if: github.ref == 'refs/heads/dev/nexmuse-update'
         shell: bash
         run: |
           set -euo pipefail
@@ -82,14 +82,14 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/dev/fix-group-play-protect'
+        if: github.ref == 'refs/heads/dev/nexmuse-update'
         with:
           name: NexMuse-Unsigned-Review
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
 
   release:
-    if: github.repository == 'AldiaatID/NexMuse' && startsWith(github.ref, 'refs/tags/v')
+    if: github.repository == 'AldiaatID/NexMuse' && startsWith(github.ref, 'refs/tags/v') && vars.NEXFORA_MUSE_SIGNER_SHA256 != ''
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -135,11 +135,17 @@ jobs:
           fi
           certificate=$("$tools/apksigner" verify --print-certs "$apk" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')
           test "$certificate" = "${SIGNER_SHA256,,}"
-          version=$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
+          badging=$("$tools/aapt" dump badging "$apk")
+          version=$(sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+          version_code=$(sed -n "s/^package: .* versionCode='\([^']*\)'.*/\1/p" <<< "$badging")
           test "$GITHUB_REF_NAME" = "v$version"
+          test -n "$version_code"
+          grep -Fq "name='com.aldiaatid.nexmuse'" <<< "$badging"
           mkdir -p dist
           cp "$apk" dist/NexMuse.apk
-          (cd dist && sha256sum ./*.apk > SHA256SUMS.txt)
+          printf 'versionName=%s\nversionCode=%s\nsizeBytes=%s\n' \
+            "$version" "$version_code" "$(stat -c '%s' dist/NexMuse.apk)" > dist/update.properties
+          (cd dist && sha256sum NexMuse.apk update.properties > SHA256SUMS.txt)
       - name: Prepare draft GitHub Release
         shell: bash
         env:

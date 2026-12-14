@@ -61,7 +61,7 @@ fun SettingsPage(
     warmCount: Int,
     profileStorageBytes: Long,
     onCheckUpdateClick: () -> Unit,
-    onOpenUpdateDialog: () -> Unit,
+    onDownloadUpdate: () -> Unit,
     onToggleCardSound: (Boolean) -> Unit,
     onToggleBackgroundMonitor: (Boolean) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
@@ -148,7 +148,7 @@ fun SettingsPage(
                         ) {
                             Surface(
                                 onClick = {
-                                    if (availableUpdate != null) onOpenUpdateDialog() else onCheckUpdateClick()
+                                    if (availableUpdate != null) onDownloadUpdate() else onCheckUpdateClick()
                                 },
                                 enabled = !isCheckingUpdate,
                                 shape = CircleShape,
@@ -171,7 +171,7 @@ fun SettingsPage(
                                     Text(
                                         text = when {
                                             isCheckingUpdate -> "  Mengecek..."
-                                            availableUpdate != null -> "  Update v${availableUpdate.latestVersion}"
+                                            availableUpdate != null -> "  Unduh v${availableUpdate.latestVersion}"
                                             else -> "  Cek Update"
                                         },
                                         style = MaterialTheme.typography.labelLarge,

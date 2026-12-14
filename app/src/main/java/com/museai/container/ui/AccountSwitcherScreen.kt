@@ -31,10 +31,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -147,7 +145,7 @@ fun AccountSwitcherScreen(
     onCheckUpdateClick: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateDialog: () -> Unit = {},
-    onOpenUpdateRelease: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
     onToggleCardSound: (Boolean) -> Unit = {},
     onToggleBackgroundMonitor: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -215,7 +213,7 @@ fun AccountSwitcherScreen(
                         warmCount = warmAccountIds.size,
                         profileStorageBytes = telemetry.profileStorageBytes,
                         onCheckUpdateClick = onCheckUpdateClick,
-                        onOpenUpdateDialog = onOpenUpdateDialog,
+                        onDownloadUpdate = onDownloadUpdate,
                         onToggleCardSound = onToggleCardSound,
                         onToggleBackgroundMonitor = onToggleBackgroundMonitor,
                         onCloseAllWarmTabs = onCloseAllWarmTabs
@@ -320,7 +318,7 @@ fun AccountSwitcherScreen(
             installedVersion = installedVersion,
             updateInfo = availableUpdate,
             onDismiss = onDismissUpdateDialog,
-            onOpenRelease = onOpenUpdateRelease
+            onDownloadUpdate = onDownloadUpdate
         )
     }
 }
@@ -2094,7 +2092,7 @@ private fun AppUpdateDialog(
     installedVersion: String,
     updateInfo: AppUpdateInfo,
     onDismiss: () -> Unit,
-    onOpenRelease: () -> Unit
+    onDownloadUpdate: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2141,38 +2139,22 @@ private fun AppUpdateDialog(
                     color = MuseColors.TextPrimary
                 )
 
-                if (updateInfo.releaseNotes.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MuseColors.SurfaceSoft,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(148.dp)
-                    ) {
-                        Text(
-                            text = updateInfo.releaseNotes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MuseColors.TextSecondary,
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(12.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = "Setelah unduhan selesai, buka APK untuk konfirmasi pemasangan di Android.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextSecondary
+                )
 
-                if (updateInfo.apkSizeBytes > 0L) {
-                    Text(
-                        text = "Ukuran file: ${formatBytes(updateInfo.apkSizeBytes)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.TextMuted
-                    )
-                }
-
+                Text(
+                    text = "Ukuran file: ${formatBytes(updateInfo.apkSizeBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextMuted
+                )
             }
         },
         confirmButton = {
             Button(
-                onClick = onOpenRelease,
+                onClick = onDownloadUpdate,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MuseColors.Accent,
@@ -2180,7 +2162,7 @@ private fun AppUpdateDialog(
                 )
             ) {
                 Text(
-                    text = "Buka GitHub Releases",
+                    text = "Unduh APK",
                     style = MaterialTheme.typography.labelLarge
                 )
             }

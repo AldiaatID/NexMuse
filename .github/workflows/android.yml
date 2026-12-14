@@ -80,7 +80,7 @@ jobs:
           path: dist/NexMuse.apk
 
       - name: Build the unsigned review APK
-        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry' || github.ref == 'refs/heads/dev/nexmuse-inline-update'
+        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry' || github.ref == 'refs/heads/dev/nexmuse-inline-update' || github.ref == 'refs/heads/dev/nexmuse-quota-bar'
         shell: bash
         run: |
           set -euo pipefail
@@ -108,7 +108,7 @@ jobs:
           assert paths[0].get("path") == "verified-updates/"
           PY_MANIFEST
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry' || github.ref == 'refs/heads/dev/nexmuse-inline-update'
+        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry' || github.ref == 'refs/heads/dev/nexmuse-inline-update' || github.ref == 'refs/heads/dev/nexmuse-quota-bar'
         with:
           name: NexMuse-Unsigned-Review
           path: app/build/outputs/apk/release/app-release-unsigned.apk

@@ -57,6 +57,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -91,6 +92,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import com.museai.container.AppUpdateInfo
+import com.museai.container.InlineUpdateState
 import com.museai.container.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -138,6 +140,7 @@ fun AccountSwitcherScreen(
     installedVersion: String = "1.3.3",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
+    inlineUpdateState: InlineUpdateState = InlineUpdateState.Idle,
     isCheckingUpdate: Boolean = false,
     updateStatusMessage: String? = null,
     darkModeEnabled: Boolean = false,
@@ -147,6 +150,7 @@ fun AccountSwitcherScreen(
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateDialog: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
+    onCancelUpdateDownload: () -> Unit = {},
     onToggleDarkMode: (Boolean) -> Unit = {},
     onToggleCardSound: (Boolean) -> Unit = {},
     onToggleBackgroundMonitor: (Boolean) -> Unit = {},
@@ -321,7 +325,9 @@ fun AccountSwitcherScreen(
         AppUpdateDialog(
             installedVersion = installedVersion,
             updateInfo = availableUpdate,
+            state = inlineUpdateState,
             onDismiss = onDismissUpdateDialog,
+            onCancelDownload = onCancelUpdateDownload,
             onDownloadUpdate = onDownloadUpdate
         )
     }
@@ -2095,11 +2101,23 @@ private fun ConfirmActionDialog(
 private fun AppUpdateDialog(
     installedVersion: String,
     updateInfo: AppUpdateInfo,
+    state: InlineUpdateState,
     onDismiss: () -> Unit,
+    onCancelDownload: () -> Unit,
     onDownloadUpdate: () -> Unit
 ) {
+    val busy = state is InlineUpdateState.Downloading || state == InlineUpdateState.Checking
+    val status = when (state) {
+        InlineUpdateState.Idle -> "Unduh di NexMuse, lalu konfirmasi pemasangan di Android."
+        is InlineUpdateState.Downloading -> "Mengunduh APK… ${state.percent}%"
+        InlineUpdateState.Checking -> "Memeriksa ukuran, versi, dan tanda tangan APK…"
+        InlineUpdateState.PermissionNeeded -> "Unduhan selesai. Agar NexMuse bisa membuka installer, izinkan pemasangan dari NexMuse di Pengaturan Android."
+        InlineUpdateState.Ready -> "Unduhan dan pemeriksaan selesai."
+        InlineUpdateState.InstallerOpened -> "Lanjutkan pemasangan di layar konfirmasi Android."
+        is InlineUpdateState.Failed -> state.message
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         containerColor = MuseColors.SurfaceWhite,
         shape = RoundedCornerShape(24.dp),
         title = {
@@ -2144,10 +2162,19 @@ private fun AppUpdateDialog(
                 )
 
                 Text(
-                    text = "Setelah unduhan selesai, buka APK untuk konfirmasi pemasangan di Android.",
+                    text = status,
                     style = MaterialTheme.typography.bodySmall,
                     color = MuseColors.TextSecondary
                 )
+
+                if (state is InlineUpdateState.Downloading) {
+                    LinearProgressIndicator(
+                        progress = { state.percent / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else if (state == InlineUpdateState.Checking) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
 
                 Text(
                     text = "Ukuran file: ${formatBytes(updateInfo.apkSizeBytes)}",
@@ -2159,6 +2186,7 @@ private fun AppUpdateDialog(
         confirmButton = {
             Button(
                 onClick = onDownloadUpdate,
+                enabled = !busy,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MuseColors.Accent,
@@ -2166,16 +2194,22 @@ private fun AppUpdateDialog(
                 )
             ) {
                 Text(
-                    text = "Unduh APK",
+                    text = when (state) {
+                        InlineUpdateState.PermissionNeeded -> "Izinkan pemasangan"
+                        InlineUpdateState.Ready, InlineUpdateState.InstallerOpened -> "Pasang APK"
+                        is InlineUpdateState.Failed -> "Coba lagi"
+                        is InlineUpdateState.Downloading, InlineUpdateState.Checking -> "Tunggu…"
+                        InlineUpdateState.Idle -> "Unduh APK"
+                    },
                     style = MaterialTheme.typography.labelLarge
                 )
             }
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss
+                onClick = if (busy) onCancelDownload else onDismiss
             ) {
-                Text("Nanti", color = MuseColors.TextSecondary)
+                Text(if (busy) "Batal" else "Nanti", color = MuseColors.TextSecondary)
             }
         }
     )

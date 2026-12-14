@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, dev/nexmuse, dev/nexmuse-dark, dev/nexmuse-account-retry]
+    branches: [main, dev/nexmuse, dev/nexmuse-dark, dev/nexmuse-account-retry, dev/nexmuse-inline-update]
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -80,19 +80,35 @@ jobs:
           path: dist/NexMuse.apk
 
       - name: Build the unsigned review APK
-        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry'
+        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry' || github.ref == 'refs/heads/dev/nexmuse-inline-update'
         shell: bash
         run: |
           set -euo pipefail
           bash gradlew :app:lintRelease :app:assembleRelease
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           permissions=$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "$apk")
-          if grep -Fq android.permission.REQUEST_INSTALL_PACKAGES <<< "$permissions"; then
-            echo "NexMuse must not request permission to install APKs" >&2
+          # Only the official Android confirmation flow is used; never grant silent install privileges.
+          grep -Fq "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'" <<< "$permissions"
+          if grep -Fq "uses-permission: name='android.permission.INSTALL_PACKAGES'" <<< "$permissions"; then
+            echo "Silent installation is not allowed." >&2
             exit 1
           fi
+          python3 - <<'PY_MANIFEST'
+          import xml.etree.ElementTree as ET
+          ns = "{http://schemas.android.com/apk/res/android}"
+          manifest = ET.parse("app/src/main/AndroidManifest.xml")
+          provider = next(p for p in manifest.findall("./application/provider")
+                          if p.get(ns + "authorities") == "${applicationId}.updatefiles")
+          assert provider.get(ns + "exported") == "false"
+          assert provider.get(ns + "grantUriPermissions") == "true"
+          assert any(x.get(ns + "name") == "android.support.FILE_PROVIDER_PATHS" and
+                     x.get(ns + "resource") == "@xml/update_file_paths" for x in provider.findall("meta-data"))
+          paths = list(ET.parse("app/src/main/res/xml/update_file_paths.xml").getroot())
+          assert len(paths) == 1 and paths[0].tag == "cache-path"
+          assert paths[0].get("path") == "verified-updates/"
+          PY_MANIFEST
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry'
+        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry' || github.ref == 'refs/heads/dev/nexmuse-inline-update'
         with:
           name: NexMuse-Unsigned-Review
           path: app/build/outputs/apk/release/app-release-unsigned.apk
@@ -139,10 +155,26 @@ jobs:
           apk=app/build/outputs/apk/release/app-release.apk
           tools="$ANDROID_HOME/build-tools/34.0.0"
           permissions=$("$tools/aapt" dump permissions "$apk")
-          if grep -Fq android.permission.REQUEST_INSTALL_PACKAGES <<< "$permissions"; then
-            echo "NexMuse must not request permission to install APKs" >&2
+          # Only the official Android confirmation flow is used; never grant silent install privileges.
+          grep -Fq "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'" <<< "$permissions"
+          if grep -Fq "uses-permission: name='android.permission.INSTALL_PACKAGES'" <<< "$permissions"; then
+            echo "Silent installation is not allowed." >&2
             exit 1
           fi
+          python3 - <<'PY_MANIFEST'
+          import xml.etree.ElementTree as ET
+          ns = "{http://schemas.android.com/apk/res/android}"
+          manifest = ET.parse("app/src/main/AndroidManifest.xml")
+          provider = next(p for p in manifest.findall("./application/provider")
+                          if p.get(ns + "authorities") == "${applicationId}.updatefiles")
+          assert provider.get(ns + "exported") == "false"
+          assert provider.get(ns + "grantUriPermissions") == "true"
+          assert any(x.get(ns + "name") == "android.support.FILE_PROVIDER_PATHS" and
+                     x.get(ns + "resource") == "@xml/update_file_paths" for x in provider.findall("meta-data"))
+          paths = list(ET.parse("app/src/main/res/xml/update_file_paths.xml").getroot())
+          assert len(paths) == 1 and paths[0].tag == "cache-path"
+          assert paths[0].get("path") == "verified-updates/"
+          PY_MANIFEST
           certificate=$("$tools/apksigner" verify --print-certs "$apk" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')
           test "$certificate" = "${SIGNER_SHA256,,}"
           badging=$("$tools/aapt" dump badging "$apk")
@@ -153,8 +185,9 @@ jobs:
           grep -Fq "name='com.aldiaatid.nexmuse'" <<< "$badging"
           mkdir -p dist
           cp "$apk" dist/NexMuse.apk
-          printf 'versionName=%s\nversionCode=%s\nsizeBytes=%s\n' \
-            "$version" "$version_code" "$(stat -c '%s' dist/NexMuse.apk)" > dist/update.properties
+          printf 'versionName=%s\nversionCode=%s\nsizeBytes=%s\nsha256=%s\n' \
+            "$version" "$version_code" "$(stat -c '%s' dist/NexMuse.apk)" \
+            "$(sha256sum dist/NexMuse.apk | cut -d ' ' -f1)" > dist/update.properties
           (cd dist && sha256sum NexMuse.apk update.properties > SHA256SUMS.txt)
       - name: Prepare draft GitHub Release
         shell: bash

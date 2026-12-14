@@ -15,7 +15,9 @@ data class AppUpdateInfo(
     val releaseTitle: String,
     val apkSizeBytes: Long,
     val releasePageUrl: String,
-    val apkDownloadUrl: String
+    val apkDownloadUrl: String,
+    val versionCode: Int,
+    val sha256: String?
 )
 
 sealed interface UpdateCheckResult {
@@ -107,8 +109,10 @@ object GitHubUpdateManager {
         val version = metadata.getProperty("versionName", "")
         val versionCode = metadata.getProperty("versionCode")?.toIntOrNull()
         val size = metadata.getProperty("sizeBytes")?.toLongOrNull()
+        val sha256 = metadata.getProperty("sha256")?.trim()?.lowercase()
         if (!version.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+""")) ||
-            versionCode == null || versionCode <= 0 || size == null || size <= 0
+            versionCode == null || versionCode <= 0 || size == null || size !in 1L..MAX_UPDATE_BYTES ||
+            (sha256 != null && !sha256.matches(Regex("[0-9a-f]{64}")))
         ) {
             return UpdateCheckResult.Error("Informasi rilis GitHub tidak valid.")
         }
@@ -121,7 +125,9 @@ object GitHubUpdateManager {
                 releaseTitle = "NexMuse $tag",
                 apkSizeBytes = size,
                 releasePageUrl = "$RELEASES_PAGE/tag/$tag",
-                apkDownloadUrl = "$RELEASES_PAGE/download/$tag/$APK_FILENAME"
+                apkDownloadUrl = "$RELEASES_PAGE/download/$tag/$APK_FILENAME",
+                versionCode = versionCode,
+                sha256 = sha256
             )
         )
     }

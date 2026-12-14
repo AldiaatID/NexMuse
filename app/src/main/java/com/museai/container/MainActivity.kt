@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.widget.FrameLayout
@@ -44,7 +45,10 @@ import com.museai.container.ui.MuseUsageQuota
 import com.museai.container.ui.MuseVaultTheme
 import com.museai.container.ui.musePalette
 import com.museai.container.ui.WebViewWorkspaceScreen
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,6 +86,16 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
 
+    private val updatePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (downloadedUpdate != null && packageManager.canRequestPackageInstalls()) {
+            requestUpdateInstallation(offerPermission = false)
+        } else if (downloadedUpdate != null) {
+            inlineUpdateState = InlineUpdateState.PermissionNeeded
+        }
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -111,6 +125,10 @@ class MainActivity : ComponentActivity() {
     private var installedVersion by mutableStateOf(BuildConfig.VERSION_NAME)
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
     private var showUpdateDialog by mutableStateOf(false)
+    private var inlineUpdateState by mutableStateOf<InlineUpdateState>(InlineUpdateState.Idle)
+    private var updateDownloadJob: Job? = null
+    private var downloadedUpdate: File? = null
+    private var downloadedVersionCode: Int? = null
     private var isCheckingUpdate by mutableStateOf(false)
     private var updateStatusMessage by mutableStateOf<String?>(null)
     private var darkModeEnabled by mutableStateOf(false)
@@ -287,6 +305,7 @@ class MainActivity : ComponentActivity() {
                         installedVersion = installedVersion,
                         availableUpdate = availableUpdate,
                         showUpdateDialog = showUpdateDialog,
+                        inlineUpdateState = inlineUpdateState,
                         isCheckingUpdate = isCheckingUpdate,
                         updateStatusMessage = updateStatusMessage,
                         darkModeEnabled = darkModeEnabled,
@@ -295,7 +314,8 @@ class MainActivity : ComponentActivity() {
                         onCheckUpdateClick = { checkForAppUpdate(manual = true) },
                         onOpenUpdateDialog = { showUpdateDialog = true },
                         onDismissUpdateDialog = { showUpdateDialog = false },
-                        onDownloadUpdate = ::openUpdateDownload,
+                        onDownloadUpdate = ::startInlineUpdate,
+                        onCancelUpdateDownload = { updateDownloadJob?.cancel() },
                         onToggleDarkMode = { enabled ->
                             darkModeEnabled = enabled
                             appPrefs.edit().putBoolean("dark_mode", enabled).apply()
@@ -810,7 +830,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun checkForAppUpdate(manual: Boolean) {
-        if (isCheckingUpdate) return
+        if (isCheckingUpdate || updateDownloadJob?.isActive == true) return
         isCheckingUpdate = true
         if (manual) {
             updateStatusMessage = "Memeriksa rilis terbaru di GitHub..."
@@ -818,6 +838,12 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             when (val result = GitHubUpdateManager.checkForUpdate(installedVersion, BuildConfig.VERSION_CODE)) {
                 is UpdateCheckResult.Available -> {
+                    if (availableUpdate?.versionCode != result.info.versionCode) {
+                        downloadedUpdate?.delete()
+                        downloadedUpdate = null
+                        downloadedVersionCode = null
+                        inlineUpdateState = InlineUpdateState.Idle
+                    }
                     availableUpdate = result.info
                     updateStatusMessage = "Update v${result.info.latestVersion} tersedia"
                     if (manual) {
@@ -850,13 +876,60 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openUpdateDownload() {
+    private fun startInlineUpdate() {
         val info = availableUpdate ?: return
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkDownloadUrl)))
-        }.onFailure {
-            Toast.makeText(this, "Unduhan APK GitHub tidak dapat dibuka.", Toast.LENGTH_SHORT).show()
+        showUpdateDialog = true
+        if (updateDownloadJob?.isActive == true) return
+        if (downloadedVersionCode == info.versionCode && downloadedUpdate?.isFile == true) {
+            requestUpdateInstallation(offerPermission = true)
+            return
         }
+        inlineUpdateState = InlineUpdateState.Downloading(0)
+        updateDownloadJob = lifecycleScope.launch {
+            try {
+                downloadedUpdate = InlineUpdateInstaller.download(
+                    applicationContext,
+                    info,
+                    onProgress = { percent -> withContext(Dispatchers.Main.immediate) {
+                        inlineUpdateState = InlineUpdateState.Downloading(percent)
+                    } },
+                    onChecking = { withContext(Dispatchers.Main.immediate) {
+                        inlineUpdateState = InlineUpdateState.Checking
+                    } }
+                )
+                downloadedVersionCode = info.versionCode
+                inlineUpdateState = InlineUpdateState.Ready
+                requestUpdateInstallation(offerPermission = false)
+            } catch (cancelled: CancellationException) {
+                inlineUpdateState = InlineUpdateState.Idle
+                throw cancelled
+            } catch (error: Exception) {
+                inlineUpdateState = InlineUpdateState.Failed(
+                    if (error is java.io.IOException) "Unduhan terputus. Periksa koneksi lalu coba lagi."
+                    else error.message ?: "Update belum bisa diunduh. Coba lagi."
+                )
+            }
+        }
+    }
+
+    private fun requestUpdateInstallation(offerPermission: Boolean) {
+        val apk = downloadedUpdate?.takeIf { it.isFile } ?: return
+        if (!packageManager.canRequestPackageInstalls()) {
+            inlineUpdateState = InlineUpdateState.PermissionNeeded
+            if (offerPermission) {
+                runCatching {
+                    updatePermissionLauncher.launch(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                    )
+                }.onFailure {
+                    inlineUpdateState = InlineUpdateState.Failed("Buka Pengaturan Android dan izinkan pemasangan dari NexMuse.")
+                }
+            }
+            return
+        }
+        runCatching { startActivity(InlineUpdateInstaller.installerIntent(this, apk)) }
+            .onSuccess { inlineUpdateState = InlineUpdateState.InstallerOpened }
+            .onFailure { inlineUpdateState = InlineUpdateState.Failed("Installer Android tidak dapat dibuka.") }
     }
 
     private fun updateAccountField(accountId: String, transform: (MuseAccount) -> MuseAccount) {

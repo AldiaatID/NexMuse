@@ -1,6 +1,7 @@
 package com.museai.container
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -64,10 +65,7 @@ object MuseNotificationHelper {
             .setContentIntent(pendingIntent)
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context)
-                .notify(("msg_$accountId").hashCode(), notification)
-        }
+        postNotification(context, ("msg_$accountId").hashCode(), notification)
     }
 
     fun showApprovalAlert(
@@ -92,9 +90,14 @@ object MuseNotificationHelper {
             .setContentIntent(pendingIntent)
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context)
-                .notify(("appr_$accountId").hashCode(), notification)
+        postNotification(context, ("appr_$accountId").hashCode(), notification)
+    }
+
+    private fun postNotification(context: Context, id: Int, notification: Notification) {
+        try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+        } catch (_: SecurityException) {
+            // Notification permission can be revoked while the message is being handled.
         }
     }
 

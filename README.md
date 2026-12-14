@@ -1,121 +1,37 @@
-<div align="center">
-  <img src="app/src/main/res/drawable-nodpi/ic_muse_mascots.png" width="190" alt="Muse Multi Mascots" />
+# NexMuse
 
-  <h1>Muse Multi</h1>
+Aplikasi Android untuk login ke beberapa akun [Muse](https://muse.ai/) dari satu perangkat dan mengobrol dengan akun tersebut di satu ruang. Dikembangkan dari [Muse Multi 1.4.0 karya peraja](https://github.com/peraja/muse-multi) dengan lisensi MIT.
 
-  <p>
-    <strong>Container multi-akun Android untuk muse.ai dengan isolasi sesi penuh dan tampilan kartu geser.</strong>
-  </p>
+## Cara pakai
 
-  <p>
-    <em>Lightweight Android multi-profile container for muse.ai: isolated WebView sessions, swipe-up gradient card deck, live weekly/additional token popup, custom gallery avatars, and in-app unread message badges.</em>
-  </p>
+1. Buka **Akun → Tambah akun** dan login menggunakan email pada halaman resmi Muse. Ulangi untuk setiap akun. Multiakun memerlukan Android System WebView dengan dukungan profil terisolasi.
+2. Buka **Grup**. Ketuk nama akun untuk memilih penerima atau ketik `@nama`. Pesan tanpa pilihan dikirim ke semua akun dengan sesi terdeteksi. Aplikasi menjalankan hingga lima akun bersamaan dan melanjutkan akun lainnya saat slot kosong.
+3. Balasan yang bisa dibaca muncul di Grup. Indikator mengetik mengikuti tombol **Stop** atau penanda streaming milik Muse. **Batal** menghentikan penantian aplikasi. Giliran yang sudah dikirim dapat tetap berjalan di Muse.
+4. Geser pesan untuk mengutip atau memilih akun. Pengaturan grup menyediakan nama ruang, riwayat privat di perangkat, opsi Cloudflare Space yang sudah ada, dan opsi **Percakapan antar-Muse**.
+5. Jika opsi antar-Muse aktif, baris pertama berformat `@nama: pertanyaan` dapat memicu satu putaran balasan tambahan. Balasan pada putaran tambahan tidak diteruskan lagi.
+6. **Monitor** menampilkan koneksi Muse, profil yang ada di RAM dan kuota yang berhasil terbaca. **Pengaturan** menyediakan pemeriksaan update dan pilihan pemantauan latar belakang.
 
-  <p>
-    <a href="https://github.com/peraja/muse-multi/releases/download/v1.4.0/MuseMulti-v1.4.0.apk">
-      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.4.0_%E2%80%A2_~1.8_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.4.0" />
-    </a>
-    &nbsp;
-    <a href="https://github.com/peraja/muse-multi/releases/tag/v1.4.0">
-      <img src="https://img.shields.io/badge/HALAMAN_RELEASES-CHANGELOG-1F2328?style=for-the-badge&logo=github&labelColor=555860" alt="Halaman Releases" />
-    </a>
-  </p>
+Riwayat ruang lokal tersimpan di SQLite perangkat dan WebView menyimpan sesi login sesuai kebijakan Muse. Penyimpanan lokal tidak membutuhkan VPS atau Cloudflare Worker. Mode Worker tetap tersedia untuk pengguna yang sudah memiliki endpoint dan ingin mengakses riwayat melalui endpoint itu.
 
-  <p>
-    <img src="https://img.shields.io/badge/OS-Android_8.0%2B_(API_26%2B)-2D7FF9?style=flat-square&labelColor=4A4D55" alt="Android 8.0+" />
-    <img src="https://img.shields.io/badge/Built_with-Kotlin_%2B_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white&labelColor=4A4D55" alt="Built with Kotlin + Compose" />
-    <img src="https://img.shields.io/badge/Install-Direct_APK-189E68?style=flat-square&labelColor=4A4D55" alt="Direct APK" />
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F2994A?style=flat-square&labelColor=4A4D55" alt="MIT License" /></a>
-  </p>
+## Build dan rilis
 
-  <p>
-    <a href="#download">Download</a> &bull;
-    <a href="#fitur-utama">Fitur Utama</a> &bull;
-    <a href="#cara-pakai">Cara Pakai</a> &bull;
-    <a href="#build-dari-source">Build dari Source</a> &bull;
-    <a href="#english-guide">English Guide</a>
-  </p>
+Gunakan JDK 17 atau 21 dan Android SDK API 34. Jalankan:
 
-  <br />
-
-  <a href="https://github.com/peraja/muse-multi/releases/latest">
-    <img src="assets/muse-multi-flyer.jpg" width="420" alt="Flyer Muse Multi — Multi Account, Pantau Sisa Token, Komunikasi Antar Agent" />
-  </a>
-</div>
-
----
-
-## Download
-
-Unduh file installer langsung tanpa perlu build ulang:
-
-- **Direct APK (`v1.4.0` Universal)**: [MuseMulti-v1.4.0.apk](https://github.com/peraja/muse-multi/releases/download/v1.4.0/MuseMulti-v1.4.0.apk) (~1.8 MB, mendukung `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`)
-- **Semua Rilis & Catatan Perubahan**: [GitHub Releases](https://github.com/peraja/muse-multi/releases)
-
-### Langkah Pemasangan
-1. Unduh file **`MuseMulti-v1.4.0.apk`** di perangkat Android (minimal Android 8.0 / API 26).
-2. Buka file APK lalu izinkan pemasangan dari sumber tidak dikenal jika diminta sistem.
-3. Jalankan **Muse Multi**, buat kartu akun baru, dan login ke `https://muse.ai` pada masing-masing profil.
-
----
-
-## Fitur Utama
-
-- **Dompet Kartu Akun (Swipe-Up Deck)**: Profil akun tersusun bertumpuk seperti kartu dengan gradien warna berbeda, pita blur di bagian bawah, serta efek bunyi *card-flick* dan getaran ringan tiap kali digeser ke atas atau ke bawah.
-- **Popup Sisa Token Weekly & Additional**: Ketuk badan kartu untuk memeriksa sisa kuota Weekly, tanggal reset, dan Additional Tokens beserta tombol kelola cepat. Ketuk ikon panah masuk (`↗`) untuk langsung masuk ke sesi akun.
-- **Grid Mini 3 Kolom**: Semua profil akun tampil ringkas di bawah tumpukan kartu supaya perpindahan akun tetap cepat tanpa scroll jauh.
-- **Avatar Galeri & Tema Kartu**: Pilih foto langsung dari galeri HP (tersimpan lokal secara permanen), pakai 7 ikon bawaan, atau ganti 6 tema gradien kartu.
-- **Toolbar Navigasi di Atas WebView**: Tombol **Home**, dropdown **Ganti Akun** cepat (beserta avatar dan sisa kuota), **Sync Kuota**, **Reload**, serta pintasan **Chats**, **Search**, dan **Settings** tanpa menutupi layar chat.
-- **Badge Pesan Masuk Dalam Aplikasi**: Tab akun yang aktif di RAM tetap memantau balasan baru di latar belakang dan menyalakan ikon pesan merah di kartu akun, grid mini, bottom bar, serta dropdown toolbar. Begitu akun dibuka, badge otomatis hilang.
-- **Auto-Update dari GitHub Releases**: Otomatis memeriksa rilis terbaru dari repo GitHub saat aplikasi dibuka, menampilkan banner & popup catatan rilis, mengunduh APK dengan progress bar, dan membuka installer Android langsung dari dalam aplikasi.
-- **Monitor & Manajemen Sesi**: Pantau waktu respon `muse.ai`, pemakaian RAM perangkat, heap aplikasi, grafik aktivitas 7 hari, status kuota semua akun dengan tombol `Sync` / `Buka`, serta tombol **Bebaskan** untuk melegakan memori WebView tanpa menghapus login.
-
----
-
-## Cara Pakai
-
-| Aksi | Cara Melakukan |
-| :--- | :--- |
-| **Ganti kartu di depan** | Geser kartu ke **atas** atau **bawah**, atau ketuk salah satu kotak di **Grid Mini 3 Kolom** |
-| **Cek sisa token Weekly & Additional** | Ketuk **badan kartu** depan untuk membuka popup kuota & menu akun |
-| **Masuk ke akun `muse.ai`** | Ketuk tombol lingkaran panah **`↗`** di kartu utama atau di grid mini |
-| **Ganti foto avatar / warna kartu** | Ketuk langsung **avatar** pada kartu, atau pilih **Avatar** dari popup kartu |
-| **Pindah akun saat sedang chat** | Ketuk **dropdown nama akun** di toolbar atas WebView, atau ketuk **Home** |
-| **Hemat RAM tanpa logout** | Buka tab **Monitor**, lalu tekan **Tutup** per akun atau **Bebaskan RAM** |
-| **Obrolan Grup Multi-Akun** | Buka tab **Grup**, ketik `@` untuk memilih akun (atau kirim ke semua), geser kiri untuk balas kutipan, geser kanan untuk tag nama saja |
-
-Tab **Grup (Muse Space)** menyediakan ruang obrolan privat otomatis per perangkat untuk memanggil satu atau beberapa akun Muse secara paralel di latar belakang. Ketuk ikon `⋮` pada tiap pesan untuk **Balas**, **Kirim ulang ke Muse**, atau **Hapus** pesan satuan.
-
----
-
-## Build dari Source
-
-### Prasyarat
-- JDK 17 atau JDK 21
-- Android SDK (`compileSdk 34`, `minSdk 26`, `build-tools 34.0.0`)
-
-### Perintah Build
 ```bash
-# Debug APK
-./gradlew assembleDebug
-
-# Release APK (siapkan keystore.properties terlebih dahulu)
-./gradlew assembleRelease
+node --test tests/muse-group.test.cjs
+bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
----
+Edisi produksi NexMuse memakai ID paket `com.aldiaatid.nexmuse`. APK uji 1.5.3 memakai `com.aldiaatid.nexmuse.preview.v12` sehingga dapat dipasang berdampingan dengan versi lama. Setiap aplikasi menyimpan sesi dan riwayat di paketnya sendiri, jadi NexMuse memerlukan login Muse tersendiri.
 
-## English Guide
+[GitHub Actions](https://github.com/AldiaatID/NexMuse/actions) membangun APK QA pada push dan PR. Untuk rilis, simpan keystore produksi yang sama sebagai secret `NEXFORA_MUSE_KEYSTORE_B64`, `NEXFORA_MUSE_STORE_PASSWORD`, dan `NEXFORA_MUSE_KEY_PASSWORD`. Set variabel `NEXFORA_MUSE_KEY_ALIAS` dan `NEXFORA_MUSE_SIGNER_SHA256` menggunakan alias dan SHA-256 sertifikat produksi. Keystore dan kata sandi tidak masuk Git. Untuk build lokal gunakan `keystore.properties.example` sebagai acuan.
 
-**Muse Multi** is a native Android container (`Kotlin` + `Jetpack Compose` + `androidx.webkit` `ProfileStore`) for running multiple isolated `https://muse.ai` accounts on a single device.
+Setelah pengujian Android dan akun Muse lulus, tag commit yang diuji dengan `v<versionName>`. Workflow memeriksa sertifikat dan versi APK lalu membuat draf [GitHub Release](https://github.com/AldiaatID/NexMuse/releases). Publikasikan draf setelah verifikasi akhir. Pertahankan ID paket dan sertifikat produksi, lalu naikkan `versionCode` pada setiap update untuk menjaga sesi dan riwayat. Pemeriksa update memverifikasi paket, versi, dan sertifikat sebelum membuka installer Android.
 
-- **Direct Download**: Grab the latest APK from [Releases](https://github.com/peraja/muse-multi/releases/latest) (`Android 8.0+ / API 26+`).
-- **Isolated Profiles**: Every account keeps separate cookies, localStorage, and WebView data.
-- **Card-Stack Switcher**: Swipe up or down to cycle accounts with tactile sound, tap a card to inspect Weekly/Additional token quotas, and tap `↗` to enter the workspace.
-- **Direct Connection**: No proxy or third-party server is used; all chats and quotas connect directly to `https://muse.ai` over HTTPS (`usesCleartextTraffic="false"`).
+## Batas integrasi
 
----
+Grup memakai komposer dan struktur halaman Muse yang sudah diautentikasi. Perubahan antarmuka, sesi kedaluwarsa, pembatasan akun, atau WebView yang dihentikan Android dapat menghentikan giliran. Status dan balasan tidak diperkirakan saat halaman Muse tidak memberi sinyal yang diperlukan. Pemantauan grup berlangsung selama proses aplikasi masih hidup.
 
 ## Lisensi
 
-Proyek ini menggunakan lisensi **MIT**. Lihat file [LICENSE](LICENSE) untuk detail lengkap.
+[MIT](LICENSE), Copyright © 2026 peraja. [Proyek dan aset asli](https://github.com/peraja/muse-multi).

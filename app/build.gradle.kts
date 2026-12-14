@@ -7,7 +7,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val isStandalonePreview = providers.gradleProperty("nexforaStandalonePreview").isPresent
 val keystorePropertiesFile = rootProject.file("keystore.properties")
+check(!isStandalonePreview || keystorePropertiesFile.isFile) {
+    "A signing keystore is required for the standalone preview."
+}
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
         keystorePropertiesFile.inputStream().use(::load)
@@ -46,11 +50,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.peraja.musemulti"
+        applicationId = "com.aldiaatid.nexmuse"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.4.0"
+        versionCode = 12
+        versionName = "1.5.3"
 
         buildConfigField("String", "SPACE_MASK_HEX", "\"$spaceMaskHex\"")
         buildConfigField("String", "SPACE_EP_HEX", "\"$spaceEndpointHex\"")
@@ -71,7 +75,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".qa.preview"
+            resValue("string", "app_name", "NexMuse QA")
+        }
         release {
+            if (isStandalonePreview) {
+                applicationIdSuffix = ".preview.v${defaultConfig.versionCode}"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             if (keystorePropertiesFile.exists()) {
@@ -100,6 +111,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")

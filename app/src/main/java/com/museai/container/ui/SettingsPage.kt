@@ -25,7 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,11 +41,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.museai.container.AppUpdateInfo
+import com.museai.container.GitHubUpdateManager
 import com.museai.container.R
 
 @Composable
@@ -114,7 +116,7 @@ fun SettingsPage(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_muse_mascots),
-                                contentDescription = "Muse Multi",
+                                contentDescription = null,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .width(72.dp)
@@ -125,13 +127,13 @@ fun SettingsPage(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Muse Multi v$installedVersion",
+                                    text = stringResource(R.string.app_version_label, stringResource(R.string.app_name), installedVersion),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MuseColors.TextPrimary
                                 )
                                 Text(
                                     text = updateStatusMessage
-                                        ?: "Terhubung ke GitHub peraja/muse-multi",
+                                        ?: "Terhubung ke GitHub ${GitHubUpdateManager.REPOSITORY}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (availableUpdate != null) MuseColors.AccentText else MuseColors.TextSecondary,
                                     maxLines = 2,
@@ -182,7 +184,7 @@ fun SettingsPage(
                             Surface(
                                 onClick = {
                                     val url = availableUpdate?.releasePageUrl
-                                        ?: "https://github.com/peraja/muse-multi/releases"
+                                        ?: GitHubUpdateManager.RELEASES_PAGE
                                     runCatching {
                                         context.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse(url))
@@ -243,7 +245,7 @@ fun SettingsPage(
                         )
 
                         SettingsToggleRow(
-                            icon = Icons.Rounded.VolumeUp,
+                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
                             title = "Bunyi Geser Kartu",
                             subtitle = "Putar efek suara ringan saat menukar kartu akun",
                             checked = cardSoundEnabled,

@@ -41,8 +41,6 @@ import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -50,6 +48,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,7 +61,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -86,6 +87,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -104,6 +106,7 @@ import java.util.Locale
 @Composable
 internal fun GroupRoomPage(
     room: GroupRoom,
+    onAddAccount: () -> Unit,
     warmAccountIds: Set<String>,
     onOpenAccount: (MuseAccount) -> Unit,
     onWakeAccount: (MuseAccount) -> Unit,
@@ -111,6 +114,9 @@ internal fun GroupRoomPage(
 ) {
     val context = LocalContext.current
     var localError by remember { mutableStateOf<String?>(null) }
+    var showRoomSettings by remember { mutableStateOf(false) }
+    var showAgentGuide by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     var draftFieldValue by remember { mutableStateOf(TextFieldValue(room.draft)) }
     val listState = rememberLazyListState()
     val composerFocusRequester = remember { FocusRequester() }
@@ -148,10 +154,10 @@ internal fun GroupRoomPage(
         }
     }
 
-    LaunchedEffect(room.messages.size) {
-        if (room.messages.isNotEmpty()) {
-            listState.animateScrollToItem(room.messages.lastIndex)
-        }
+    LaunchedEffect(room.messages.size, room.liveReplies.size) {
+        val liveCount = room.liveReplies.values.count { it.generating || it.text.isNotBlank() }
+        val last = room.messages.size + liveCount - 1
+        if (last >= 0 && room.messages.isNotEmpty()) listState.scrollToItem(last)
     }
 
     Column(
@@ -162,80 +168,59 @@ internal fun GroupRoomPage(
             .imePadding()
             .padding(bottom = 78.dp)
     ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Surface(color = MuseColors.SurfaceWhite, modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Muse Space",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 23.sp),
-                    color = MuseColors.TextPrimary
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = if (room.config.isConfigured && room.isConnected) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
-                        contentDescription = null,
-                        tint = if (room.config.isConfigured && room.isConnected) MuseColors.StatusLive else MuseColors.TextMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = when {
-                            !room.config.isConfigured -> "Cloudflare Space belum diatur"
-                            room.isConnected -> "Room #${room.config.normalizedRoom} • Live"
-                            else -> "Room #${room.config.normalizedRoom} • Menghubungkan..."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (room.isConnected) MuseColors.StatusLiveText else MuseColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (room.config.isConfigured) {
-                    Surface(
-                        onClick = { room.refreshNow() },
-                        shape = CircleShape,
-                        color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Muat ulang Space",
-                                tint = MuseColors.TextPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Percakapan grup", style = MaterialTheme.typography.headlineSmall,
+                            color = MuseColors.TextPrimary)
+                        val title = if (room.config.isLocal) "Riwayat di perangkat" else "Cloudflare Space"
+                        Text("$title · ${room.config.normalizedRoom}",
+                            style = MaterialTheme.typography.bodySmall, color = MuseColors.TextSecondary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = { showRoomSettings = true }) {
+                        Icon(Icons.Rounded.Tune, contentDescription = "Pengaturan grup")
                     }
                 }
-
-                if (room.messages.isNotEmpty()) {
-                    Surface(
-                        onClick = { room.clearHistory() },
-                        shape = CircleShape,
-                        color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = "Bersihkan pesan room",
-                                tint = MuseColors.StatusDanger,
-                                modifier = Modifier.size(18.dp)
-                            )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    if (room.members.isEmpty()) {
+                        TextButton(onClick = onAddAccount) { Text("Tambah akun Muse") }
+                    }
+                    room.members.forEach { member ->
+                        val selected = selectedMembers.any { it.account.id == member.account.id }
+                        val activity = room.liveReplies[member.account.id]
+                        Surface(
+                            onClick = {
+                                if (!member.hasSavedCookie) onOpenAccount(member.account)
+                                else if (selected) room.removeSelectedMember(member)
+                                else room.toggleMember(member.account.id)
+                            },
+                            shape = CircleShape,
+                            color = if (selected) MuseColors.AccentSoft else MuseColors.SurfaceSoft,
+                            border = BorderStroke(1.dp, if (selected) MuseColors.Accent else MuseColors.BorderSubtle)
+                        ) {
+                            Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AccountAvatar(member.account, 22.dp,
+                                    showLiveDot = member.account.id in warmAccountIds)
+                                Text(
+                                    text = when {
+                                        activity?.generating == true -> "${member.account.label} · Mengetik…"
+                                        !member.hasSavedCookie -> "${member.account.label} · Login"
+                                        else -> member.account.label
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MuseColors.AccentText else MuseColors.TextSecondary
+                                )
+                            }
                         }
                     }
                 }
@@ -350,59 +335,16 @@ internal fun GroupRoomPage(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = "Ruang privat #${room.config.normalizedRoom} siap",
+                                    text = "Mulai percakapan",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MuseColors.TextPrimary
                                 )
                                 Text(
-                                    text = "Ketik @ di bawah untuk memilih satu atau beberapa akun Muse, lalu kirim pesan. Balasan masuk otomatis ke ruang ini.",
+                                    text = "Pilih akun di atas atau ketik @nama. Kirim tanpa pilihan untuk menyapa semua akun yang sudah login.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MuseColors.TextSecondary
                                 )
-                                if (room.members.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        room.members.forEach { member ->
-                                            Surface(
-                                                onClick = {
-                                                    if (member.hasSavedCookie) {
-                                                        room.insertMention(member)
-                                                    } else {
-                                                        onOpenAccount(member.account)
-                                                    }
-                                                },
-                                                shape = CircleShape,
-                                                color = if (member.hasSavedCookie) MuseColors.AccentSoft else MuseColors.SurfaceSoft,
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (member.hasSavedCookie) MuseColors.AccentBorder else MuseColors.BorderSubtle
-                                                )
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(start = 5.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    AccountAvatar(
-                                                        account = member.account,
-                                                        size = 22.dp,
-                                                        showLiveDot = member.hasSavedCookie
-                                                    )
-                                                    Text(
-                                                        text = if (member.hasSavedCookie) "@${member.mention}" else "${member.account.label} (Login)",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = if (member.hasSavedCookie) MuseColors.AccentText else MuseColors.TextSecondary,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+
                             }
                         }
                     }
@@ -434,6 +376,25 @@ internal fun GroupRoomPage(
                                 room.resendMessageToAgents(targetMsg)
                             }
                         )
+                    }
+                }
+                items(room.liveReplies.values.filter { it.generating || it.text.isNotBlank() },
+                    key = { "live-${it.member.account.id}" }) { reply ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MuseColors.SurfaceWhite,
+                        border = BorderStroke(1.dp, MuseColors.AccentBorder)
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                if (reply.generating) "${reply.member.account.label} · Mengetik…" else reply.member.account.label,
+                                color = MuseColors.AccentText,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            if (reply.text.isNotBlank()) {
+                                Text(reply.text, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                 }
             }
@@ -728,7 +689,7 @@ internal fun GroupRoomPage(
                             } else {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Send,
-                                    contentDescription = "Kirim pesan ke Space",
+                                    contentDescription = "Kirim pesan ke grup",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -738,6 +699,53 @@ internal fun GroupRoomPage(
                 }
             }
         }
+    }
+    if (showRoomSettings) {
+        SpaceConfigSheet(
+            currentConfig = room.config,
+            isTesting = room.isTestingConnection || room.isSending,
+            statusMessage = room.connectionStatus,
+            onDismiss = { showRoomSettings = false },
+            onSaveAndTest = { config ->
+                room.updateConfig(config) { ok, _ -> if (ok) showRoomSettings = false }
+            },
+            onCreateNewPrivateRoom = {
+                room.createNewPrivateRoom { ok, _ -> if (ok) showRoomSettings = false }
+            },
+            onRefresh = if (!room.config.isLocal) ({ room.refreshNow() }) else null,
+            onAgentGuide = if (!room.config.isLocal && room.config.isConfigured) ({
+                showRoomSettings = false
+                showAgentGuide = true
+            }) else null,
+            onClear = if (room.messages.isNotEmpty()) ({
+                showRoomSettings = false
+                confirmClear = true
+            }) else null
+        )
+    }
+    if (showAgentGuide) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val copy: (RoomMember) -> Unit = { member ->
+            clipboard.setPrimaryClip(ClipData.newPlainText("Petunjuk Cloudflare Space", room.agentPromptFor(member)))
+            Toast.makeText(context, "Petunjuk disalin", Toast.LENGTH_SHORT).show()
+        }
+        SpaceAgentGuideSheet(
+            room = room,
+            onDismiss = { showAgentGuide = false },
+            onCopyPrompt = copy,
+            onCopyAndOpen = { member -> copy(member); showAgentGuide = false; onOpenAccount(member.account) }
+        )
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Hapus riwayat grup?") },
+            text = { Text("Semua pesan di ruang ${room.config.normalizedRoom} akan dihapus.") },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; room.clearHistory() }) { Text("Hapus") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Batal") } }
+        )
     }
 }
 
@@ -1122,13 +1130,17 @@ private fun SpaceConfigSheet(
     statusMessage: String?,
     onDismiss: () -> Unit,
     onSaveAndTest: (SpaceConfig) -> Unit,
-    onCreateNewPrivateRoom: () -> Unit
+    onCreateNewPrivateRoom: () -> Unit,
+    onRefresh: (() -> Unit)?,
+    onAgentGuide: (() -> Unit)?,
+    onClear: (() -> Unit)?
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var url by remember(currentConfig) { mutableStateOf(currentConfig.baseUrl) }
     var roomName by remember(currentConfig) { mutableStateOf(currentConfig.roomName) }
     var token by remember(currentConfig) { mutableStateOf(currentConfig.token) }
     var displayName by remember(currentConfig) { mutableStateOf(currentConfig.displayName) }
+    var peerReplies by remember(currentConfig) { mutableStateOf(currentConfig.peerReplies) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1147,7 +1159,7 @@ private fun SpaceConfigSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Pengaturan Cloudflare Space",
+                    text = "Pengaturan grup",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -1155,7 +1167,7 @@ private fun SpaceConfigSheet(
                     color = MuseColors.TextPrimary
                 )
                 Text(
-                    text = "Tiap perangkat otomatis mendapat ruang privat sendiri. Ubah hanya jika ingin gabung room lain atau pakai server pribadi.",
+                    text = "Masukkan nama ruang untuk kembali ke riwayatnya. Kosongkan URL Worker untuk menyimpan pesan di perangkat.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MuseColors.TextSecondary
                 )
@@ -1199,11 +1211,28 @@ private fun SpaceConfigSheet(
                 value = token,
                 onValueChange = { token = it },
                 singleLine = true,
-                label = { Text("Token Rahasia (opsional)") },
+                label = { Text("Token Worker (opsional)") },
+                visualTransformation = PasswordVisualTransformation(),
                 placeholder = { Text("Sesuai SPACE_TOKEN di Worker", color = MuseColors.TextMuted) },
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Percakapan antar-Muse", style = MaterialTheme.typography.titleSmall)
+                    Text("Izinkan satu putaran balasan antar-akun per pesan Anda.",
+                        style = MaterialTheme.typography.bodySmall, color = MuseColors.TextSecondary)
+                }
+                Switch(checked = peerReplies, onCheckedChange = { peerReplies = it })
+            }
+            if (onRefresh != null || onClear != null) {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    onRefresh?.let { TextButton(onClick = it) { Text("Muat ulang") } }
+                    onAgentGuide?.let { TextButton(onClick = it) { Text("Panduan Worker") } }
+                    onClear?.let { TextButton(onClick = it) { Text("Hapus riwayat") } }
+                }
+            }
 
             if (!statusMessage.isNullOrBlank()) {
                 Text(
@@ -1242,11 +1271,12 @@ private fun SpaceConfigSheet(
                                 baseUrl = url,
                                 roomName = roomName,
                                 token = token,
-                                displayName = displayName
+                                displayName = displayName,
+                                peerReplies = peerReplies
                             )
                         )
                     },
-                    enabled = !isTesting && url.trim().startsWith("https://"),
+                    enabled = !isTesting && SpaceConfig(baseUrl = url).isConfigured,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MuseColors.Accent,

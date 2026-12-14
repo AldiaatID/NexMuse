@@ -4,30 +4,10 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Neo-Bento Cream card container with Ink border -->
-    <path
-        android:fillColor="#FAF4DF"
-        android:strokeColor="#1B1B1F"
-        android:strokeWidth="2.6"
-        android:pathData="M37,27h34a10,10 0 0,1 10,10v34a10,10 0 0,1 -10,10h-34a10,10 0 0,1 -10,-10v-34a10,10 0 0,1 10,-10z" />
-
-    <!-- Subtle lavender accent bar at bottom of card -->
-    <path
-        android:fillColor="#AFAAF5"
-        android:pathData="M34,74h40a2,2 0 0,1 0,4h-40a2,2 0 0,1 0,-4z" />
-
-    <!-- Bold Teal Deep M monogram -->
-    <path
-        android:fillColor="#1F5E52"
-        android:pathData="M37,68 L37,39 L44.5,39 L54,54 L63.5,39 L71,39 L71,68 L64.5,68 L64.5,49.5 L56,62.5 L52,62.5 L43.5,49.5 L43.5,68 Z" />
-
-    <!-- Playful Yellow + Ink live telemetry badge on top-right -->
-    <path
-        android:fillColor="#F6B531"
-        android:strokeColor="#1B1B1F"
-        android:strokeWidth="2"
-        android:pathData="M73,35m-6.5,0a6.5,6.5 0 1,1 13,0a6.5,6.5 0 1,1 -13,0" />
-    <path
-        android:fillColor="#F4768B"
-        android:pathData="M73,35m-2.5,0a2.5,2.5 0 1,1 5,0a2.5,2.5 0 1,1 -5,0" />
+    <path android:fillColor="#B9D8FF"
+        android:pathData="M42,31H72A7,7 0,0 1,79 38V60A7,7 0,0 1,72 67H67V74L56,67H42A7,7 0,0 1,35 60V38A7,7 0,0 1,42 31Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M37,42H66A7,7 0,0 1,73 49V68A7,7 0,0 1,66 75H47L37,82V75A7,7 0,0 1,30 68V49A7,7 0,0 1,37 42Z" />
+    <path android:fillColor="#174B9B"
+        android:pathData="M41,66V51H44.5L58,61V51H62V66H58.5L45,56V66Z" />
 </vector>

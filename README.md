@@ -26,7 +26,7 @@ Edisi produksi NexMuse memakai ID paket `com.aldiaatid.nexmuse`. APK uji 1.5.3 m
 
 [GitHub Actions](https://github.com/AldiaatID/NexMuse/actions) membangun APK QA pada push dan PR. Untuk rilis, simpan keystore produksi yang sama sebagai secret `NEXFORA_MUSE_KEYSTORE_B64`, `NEXFORA_MUSE_STORE_PASSWORD`, dan `NEXFORA_MUSE_KEY_PASSWORD`. Set variabel `NEXFORA_MUSE_KEY_ALIAS` dan `NEXFORA_MUSE_SIGNER_SHA256` menggunakan alias dan SHA-256 sertifikat produksi. Keystore dan kata sandi tidak masuk Git. Untuk build lokal gunakan `keystore.properties.example` sebagai acuan.
 
-Setelah pengujian Android dan akun Muse lulus, tag commit yang diuji dengan `v<versionName>`. Workflow memeriksa sertifikat dan versi APK lalu membuat draf [GitHub Release](https://github.com/AldiaatID/NexMuse/releases). Publikasikan draf setelah verifikasi akhir. Pertahankan ID paket dan sertifikat produksi, lalu naikkan `versionCode` pada setiap update untuk menjaga sesi dan riwayat. Pemeriksa update memverifikasi paket, versi, dan sertifikat sebelum membuka installer Android.
+Setelah pengujian Android dan akun Muse lulus, tag commit yang diuji dengan `v<versionName>`. Workflow memeriksa sertifikat dan versi APK lalu membuat draf [GitHub Release](https://github.com/AldiaatID/NexMuse/releases). Publikasikan draf setelah verifikasi akhir. Pertahankan ID paket dan sertifikat produksi, lalu naikkan `versionCode` pada setiap update untuk menjaga sesi dan riwayat. Pemeriksa update membuka halaman rilis resmi di GitHub. Android memeriksa paket, versi, dan sertifikat saat pengguna memasang pembaruan.
 
 ## Batas integrasi
 

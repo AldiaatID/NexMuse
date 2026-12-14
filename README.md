@@ -22,7 +22,7 @@ node --test tests/muse-group.test.cjs
 bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-APK debug memakai ID paket `com.aldiaatid.nexfora.musemulti.qa` agar dapat dipasang berdampingan dengan rilis produksi. Kedua paket menyimpan data terpisah. Edisi produksi Nexfora memakai `com.aldiaatid.nexfora.musemulti`. Data dari APK hulu `com.peraja.musemulti` tetap berada di paket hulu.
+APK debug 1.5.1 memakai ID paket `com.aldiaatid.nexfora.musemulti.qa.preview`, sehingga dapat dipasang berdampingan dengan QA 1.5.0 dan edisi produksi. Masuk ke akun Muse di setiap edisi yang digunakan karena sesi dan riwayat tersimpan di paket masing-masing. Edisi produksi Nexfora memakai `com.aldiaatid.nexfora.musemulti`. Data dari APK hulu `com.peraja.musemulti` tetap berada di paket hulu.
 
 [GitHub Actions](https://github.com/AldiaatID/muse-multi/actions) membangun APK QA pada push dan PR. Untuk rilis, simpan keystore produksi yang sama sebagai secret `NEXFORA_MUSE_KEYSTORE_B64`, `NEXFORA_MUSE_STORE_PASSWORD`, dan `NEXFORA_MUSE_KEY_PASSWORD`. Set variabel `NEXFORA_MUSE_KEY_ALIAS` dan `NEXFORA_MUSE_SIGNER_SHA256` menggunakan alias dan SHA-256 sertifikat produksi. Keystore dan kata sandi tidak masuk Git. Untuk build lokal gunakan `keystore.properties.example` sebagai acuan.
 

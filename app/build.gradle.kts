@@ -72,7 +72,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".qa"
+            applicationIdSuffix = ".qa.preview"
+            resValue("string", "app_name", "Nexfora Muse Multi QA")
         }
         release {
             isMinifyEnabled = true

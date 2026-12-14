@@ -80,7 +80,7 @@ jobs:
           path: dist/NexMuse.apk
 
       - name: Build the unsigned review APK
-        if: github.ref == 'refs/heads/dev/nexmuse-dark'
+        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry'
         shell: bash
         run: |
           set -euo pipefail
@@ -92,7 +92,7 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/dev/nexmuse-dark'
+        if: github.ref == 'refs/heads/dev/nexmuse-dark' || github.ref == 'refs/heads/dev/nexmuse-account-retry'
         with:
           name: NexMuse-Unsigned-Review
           path: app/build/outputs/apk/release/app-release-unsigned.apk

@@ -7,7 +7,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val isStandalonePreview = providers.gradleProperty("nexforaStandalonePreview").isPresent
 val keystorePropertiesFile = rootProject.file("keystore.properties")
+check(!isStandalonePreview || keystorePropertiesFile.isFile) {
+    "A signing keystore is required for the standalone preview."
+}
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
         keystorePropertiesFile.inputStream().use(::load)
@@ -76,6 +80,10 @@ android {
             resValue("string", "app_name", "Nexfora Multi Muse QA")
         }
         release {
+            if (isStandalonePreview) {
+                applicationIdSuffix = ".preview.v${defaultConfig.versionCode}"
+                resValue("string", "app_name", "Nexfora Multi Muse Preview")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             if (keystorePropertiesFile.exists()) {

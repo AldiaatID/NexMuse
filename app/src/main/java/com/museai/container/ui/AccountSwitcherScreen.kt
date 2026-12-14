@@ -91,6 +91,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import com.museai.container.AppUpdateInfo
 import com.museai.container.R
@@ -414,7 +415,7 @@ private fun AccountsPage(
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Muse Multi",
+                                text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
                                 color = MuseColors.TextPrimary,
                                 maxLines = 1,

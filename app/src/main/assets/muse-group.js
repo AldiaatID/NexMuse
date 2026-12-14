@@ -19,7 +19,10 @@
   );
   const enabled = element => !!element && !element.disabled &&
     element.getAttribute('aria-disabled') !== 'true';
-  const running = enabled(stop);
+  const visible = element => !!element && element.getClientRects().length > 0 &&
+    !element.closest('[hidden], [aria-hidden="true"]') &&
+    getComputedStyle(element).visibility === 'visible';
+  const running = enabled(stop) && visible(stop);
   const encode = (state, extra = {}) => JSON.stringify({ state, ...extra });
   const composerText = () => composer?.tagName === 'TEXTAREA' ? composer.value : (composer?.innerText ?? '');
 
@@ -75,10 +78,11 @@
     return encode("done");
   }
 
-  if (action !== "read" || !thread) return encode("unavailable");
+  if (action !== "read") return encode("unavailable");
+  if (!thread) return encode("unconfirmed");
   const messages = Array.from(thread.querySelectorAll('[data-message-item][data-message-role]'));
   const start = messages.findIndex(el => el.dataset.messageRole === "user" &&
-    (el.innerText || "").includes(data.marker));
+    (el.innerText || el.textContent || "").includes(data.marker));
   if (start < 0) return encode("unconfirmed");
 
   const replies = [];
@@ -90,16 +94,19 @@
       break;
     }
     if (message.dataset.messageRole !== "assistant") continue;
-    streaming ||= !!message.querySelector('[data-hatch-markdown-streaming="true"]');
+    streaming ||= Array.from(message.querySelectorAll('[data-hatch-markdown-streaming="true"]')).some(visible);
     const blocks = Array.from(message.querySelectorAll('[data-hatch-markdown-streaming], [data-hatch-plain-text]'));
-    const text = blocks
+    const markedText = blocks
       .filter(block => !blocks.some(other => other !== block && other.contains(block)))
+      .filter(visible)
       .map(block => (block.innerText || "").trim()).filter(Boolean).join("\n");
+    const body = message.querySelector('[data-hatch-assistant-message-body]');
+    const text = markedText || (visible(body) ? body.innerText.trim() : "");
     if (text) replies.push(text);
   }
 
   return encode("observed", {
-    generating: streaming || (running && !newerUserMessage),
+    generating: !newerUserMessage && (streaming || running),
     text: replies.join("\n\n").slice(0, 16000)
   });
 })

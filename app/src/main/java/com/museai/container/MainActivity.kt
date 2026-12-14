@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -41,6 +42,7 @@ import com.museai.container.ui.HomeTelemetry
 import com.museai.container.ui.MuseAccount
 import com.museai.container.ui.MuseUsageQuota
 import com.museai.container.ui.MuseVaultTheme
+import com.museai.container.ui.musePalette
 import com.museai.container.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -111,13 +113,18 @@ class MainActivity : ComponentActivity() {
     private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
     private var updateStatusMessage by mutableStateOf<String?>(null)
+    private var darkModeEnabled by mutableStateOf(false)
     private var cardSoundEnabled by mutableStateOf(true)
     private var backgroundMonitorEnabled by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val appPrefs = getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
+        darkModeEnabled = appPrefs.getBoolean("dark_mode", false)
+        applyWindowTheme()
         super.onCreate(savedInstanceState)
 
         configureSystemBars(isHome = true)
+        webViewManager.setDarkMode(darkModeEnabled)
 
         accountRepository = AccountRepository(this)
         telemetryCollector = TelemetryCollector(this)
@@ -139,7 +146,6 @@ class MainActivity : ComponentActivity() {
         accounts = accountRepository.loadAccounts()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         installedVersion = GitHubUpdateManager.getInstalledVersionName(this)
-        val appPrefs = getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
         cardSoundEnabled = appPrefs.getBoolean("card_sound_enabled", true)
         backgroundMonitorEnabled = appPrefs.getBoolean("bg_monitor_enabled", true)
         CardSoundEffects.enabled = cardSoundEnabled
@@ -157,7 +163,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MuseVaultTheme {
+            MuseVaultTheme(darkMode = darkModeEnabled) {
                 val activeAccount = accounts.firstOrNull { it.id == activeAccountId }
 
                 LaunchedEffect(groupRoom.runningAccountIds, activeAccountId, backgroundMonitorEnabled) {
@@ -283,12 +289,20 @@ class MainActivity : ComponentActivity() {
                         showUpdateDialog = showUpdateDialog,
                         isCheckingUpdate = isCheckingUpdate,
                         updateStatusMessage = updateStatusMessage,
+                        darkModeEnabled = darkModeEnabled,
                         cardSoundEnabled = cardSoundEnabled,
                         backgroundMonitorEnabled = backgroundMonitorEnabled,
                         onCheckUpdateClick = { checkForAppUpdate(manual = true) },
                         onOpenUpdateDialog = { showUpdateDialog = true },
                         onDismissUpdateDialog = { showUpdateDialog = false },
                         onDownloadUpdate = ::openUpdateDownload,
+                        onToggleDarkMode = { enabled ->
+                            darkModeEnabled = enabled
+                            appPrefs.edit().putBoolean("dark_mode", enabled).apply()
+                            applyWindowTheme()
+                            configureSystemBars(isHome = activeAccountId == null)
+                            webViewManager.setDarkMode(enabled)
+                        },
                         onToggleCardSound = { enabled ->
                             cardSoundEnabled = enabled
                             CardSoundEffects.enabled = enabled
@@ -524,23 +538,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun applyWindowTheme() {
+        setTheme(if (darkModeEnabled) R.style.Theme_MuseMulti_Dark else R.style.Theme_MuseMulti)
+    }
+
     @Suppress("DEPRECATION")
     private fun configureSystemBars(isHome: Boolean) {
-        if (isHome) {
-            window.statusBarColor = 0xFFF4F6FA.toInt()
-            window.navigationBarColor = 0xFFFFFFFF.toInt()
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = true
-                isAppearanceLightNavigationBars = true
-            }
-        } else {
-            val obsidian = 0xFF0B0D0F.toInt()
-            window.statusBarColor = obsidian
-            window.navigationBarColor = obsidian
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
-            }
+        val palette = musePalette(darkModeEnabled)
+        val useDarkIcons = isHome && !darkModeEnabled
+        window.statusBarColor = (if (isHome) palette.CanvasBg else palette.ObsidianBg).toArgb()
+        window.navigationBarColor = (if (isHome) palette.NavBarBg else palette.ObsidianBg).toArgb()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = useDarkIcons
+            isAppearanceLightNavigationBars = useDarkIcons
         }
     }
 

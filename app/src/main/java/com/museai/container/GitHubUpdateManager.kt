@@ -2,6 +2,8 @@ package com.museai.container
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -9,12 +11,14 @@ import android.widget.Toast
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 @Immutable
 data class AppUpdateInfo(
@@ -24,7 +28,8 @@ data class AppUpdateInfo(
     val releaseNotes: String,
     val apkUrl: String,
     val apkSizeBytes: Long,
-    val releasePageUrl: String
+    val releasePageUrl: String,
+    val apkSha256: String?
 )
 
 sealed interface UpdateCheckResult {
@@ -34,7 +39,7 @@ sealed interface UpdateCheckResult {
 }
 
 object GitHubUpdateManager {
-    private const val REPO_OWNER = "peraja"
+    private const val REPO_OWNER = "AldiaatID"
     private const val REPO_NAME = "muse-multi"
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
 
@@ -88,23 +93,26 @@ object GitHubUpdateManager {
                 val assets = json.optJSONArray("assets")
                 var apkUrl = ""
                 var apkSize = 0L
+                var apkSha256: String? = null
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val item = assets.optJSONObject(i) ?: continue
                         val name = item.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
+                        if (name == "Nexfora-Muse-Multi-$latestNumeric.apk") {
                             apkUrl = item.optString("browser_download_url", "")
                             apkSize = item.optLong("size", 0L)
+                            apkSha256 = item.optString("digest").removePrefix("sha256:")
+                                .takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
                             break
                         }
                     }
                 }
 
-                if (apkUrl.isEmpty()) {
+                if (!apkUrl.startsWith("https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/")) {
                     return@withContext UpdateCheckResult.Error("Rilis $tag belum memiliki file APK")
                 }
 
-                val title = json.optString("name", "").trim().ifEmpty { "Muse Multi $tag" }
+                val title = json.optString("name", "").trim().ifEmpty { "Nexfora Muse Multi $tag" }
                 val notes = json.optString("body", "").trim()
                 val htmlUrl = json.optString("html_url", "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest")
 
@@ -116,7 +124,8 @@ object GitHubUpdateManager {
                         releaseNotes = notes,
                         apkUrl = apkUrl,
                         apkSizeBytes = apkSize,
-                        releasePageUrl = htmlUrl
+                        releasePageUrl = htmlUrl,
+                        apkSha256 = apkSha256
                     )
                 )
             } finally {
@@ -135,13 +144,19 @@ object GitHubUpdateManager {
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             updatesDir.listFiles()?.forEach { it.delete() }
-            val outFile = File(updatesDir, "MuseMulti-${info.latestVersion}.apk")
+            val outFile = File(updatesDir, "Nexfora-Muse-Multi-${info.latestVersion}.apk")
+            val temporary = File(updatesDir, "download.part")
 
             var currentUrl = info.apkUrl
             var redirects = 0
             var conn: HttpURLConnection
             while (true) {
-                conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                val url = URL(currentUrl)
+                require(url.protocol == "https" && url.userInfo == null &&
+                    url.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")) {
+                    "Tujuan unduhan GitHub tidak valid"
+                }
+                conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 12000
                     readTimeout = 20000
@@ -168,13 +183,16 @@ object GitHubUpdateManager {
                 var downloaded = 0L
                 var lastPct = -1
 
+                val digest = MessageDigest.getInstance("SHA-256")
                 conn.inputStream.use { input ->
-                    FileOutputStream(outFile).use { output ->
+                    FileOutputStream(temporary).use { output ->
                         val buffer = ByteArray(16 * 1024)
                         while (true) {
+                            ensureActive()
                             val read = input.read(buffer)
                             if (read == -1) break
                             output.write(buffer, 0, read)
+                            digest.update(buffer, 0, read)
                             downloaded += read
                             if (totalBytes > 0L) {
                                 val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
@@ -186,19 +204,34 @@ object GitHubUpdateManager {
                         }
                     }
                 }
+                check(totalBytes <= 0L || downloaded == totalBytes) { "Unduhan APK terpotong" }
+                val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                check(info.apkSha256 == null || info.apkSha256.equals(actualSha256, ignoreCase = true)) {
+                    "Checksum APK berbeda dari GitHub Release"
+                }
+                check(temporary.renameTo(outFile)) { "Tidak dapat menyimpan APK" }
+                if (!isCompatibleUpdate(context, outFile)) {
+                    outFile.delete()
+                    error("APK berbeda paket, sertifikat, atau tidak lebih baru dari aplikasi ini")
+                }
                 withContext(Dispatchers.Main) { onProgress(100) }
                 outFile
             } finally {
                 conn.disconnect()
+                temporary.delete()
             }
         }
     }
 
     fun installApk(context: Context, apkFile: File): Boolean {
+        if (!isCompatibleUpdate(context, apkFile)) {
+            Toast.makeText(context, "APK tidak cocok dengan aplikasi terpasang.", Toast.LENGTH_LONG).show()
+            return false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             Toast.makeText(
                 context,
-                "Aktifkan 'Izinkan dari sumber ini' untuk Muse Multi, lalu tekan Pasang lagi.",
+                "Aktifkan 'Izinkan dari sumber ini' untuk Nexfora Muse Multi, lalu tekan Pasang lagi.",
                 Toast.LENGTH_LONG
             ).show()
             val settingsIntent = Intent(
@@ -225,6 +258,27 @@ object GitHubUpdateManager {
             Toast.makeText(context, "Tidak dapat membuka installer Android", Toast.LENGTH_SHORT).show()
         }.isSuccess
     }
+
+    @Suppress("DEPRECATION")
+    private fun isCompatibleUpdate(context: Context, apk: File): Boolean = runCatching {
+        val manager = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else PackageManager.GET_SIGNATURES
+        val installed = manager.getPackageInfo(context.packageName, flags)
+        val archive = manager.getPackageArchiveInfo(apk.absolutePath, flags) ?: return@runCatching false
+
+        fun version(info: PackageInfo): Long =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+
+        fun certificates(info: PackageInfo): Set<String> =
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners else info.signatures)
+                .orEmpty().map { it.toCharsString() }.toSet()
+
+        val installedSigners = certificates(installed)
+        archive.packageName == context.packageName && version(archive) > version(installed) &&
+            installedSigners.isNotEmpty() && certificates(archive) == installedSigners
+    }.getOrDefault(false)
 
     private fun extractNumericVersion(raw: String): String {
         val match = Regex("""(\d+(?:\.\d+)*)""").find(raw)

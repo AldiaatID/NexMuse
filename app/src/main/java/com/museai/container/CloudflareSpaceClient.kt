@@ -16,7 +16,8 @@ data class SpaceConfig(
     val baseUrl: String = CloudflareSpaceClient.DEFAULT_SPACE_URL,
     val roomName: String = "",
     val token: String = "",
-    val displayName: String = "Anda"
+    val displayName: String = "Anda",
+    val peerReplies: Boolean = false
 ) {
     val normalizedBaseUrl: String
         get() = baseUrl.trim().trimEnd('/')
@@ -28,8 +29,15 @@ data class SpaceConfig(
             .trim('-')
             .ifEmpty { "main" }
 
+    val isLocal: Boolean
+        get() = normalizedBaseUrl.isEmpty()
+
     val isConfigured: Boolean
-        get() = normalizedBaseUrl.startsWith("https://") && normalizedBaseUrl.length > 10
+        get() = isLocal || runCatching {
+            val uri = java.net.URI(normalizedBaseUrl)
+            uri.scheme == "https" && uri.host != null && uri.userInfo == null &&
+                uri.query == null && uri.fragment == null
+        }.getOrDefault(false)
 }
 
 @Immutable
@@ -44,6 +52,7 @@ data class SpaceMessage(
 
 internal class CloudflareSpaceClient(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val localHistory = LocalSpaceHistory(context)
     private val secureRandom = SecureRandom()
 
     fun loadConfig(): SpaceConfig {
@@ -53,11 +62,11 @@ internal class CloudflareSpaceClient(context: Context) {
         val displayName = (prefs.getString(KEY_DISPLAY_NAME, "Anda") ?: "Anda").trim().ifEmpty { "Anda" }
 
         var dirty = false
-        if (baseUrl.isEmpty()) {
+        if (!prefs.contains(KEY_BASE_URL) && DEFAULT_SPACE_URL.isNotEmpty()) {
             baseUrl = DEFAULT_SPACE_URL
             dirty = true
         }
-        val usingDefaultServer = baseUrl.equals(DEFAULT_SPACE_URL, ignoreCase = true)
+        val usingDefaultServer = baseUrl.isNotEmpty() && baseUrl.equals(DEFAULT_SPACE_URL, ignoreCase = true)
         if (roomName.isEmpty() || (usingDefaultServer && roomName == "main" && token.isEmpty())) {
             roomName = generatePrivateRoomId()
             dirty = true
@@ -71,14 +80,15 @@ internal class CloudflareSpaceClient(context: Context) {
             baseUrl = baseUrl,
             roomName = roomName,
             token = token,
-            displayName = displayName
+            displayName = displayName,
+            peerReplies = prefs.getBoolean("peer_replies", false)
         )
         return if (dirty) saveConfig(config) else config
     }
 
     fun saveConfig(config: SpaceConfig): SpaceConfig {
         val clean = config.copy(
-            baseUrl = config.normalizedBaseUrl.ifEmpty { DEFAULT_SPACE_URL },
+            baseUrl = config.normalizedBaseUrl,
             roomName = config.normalizedRoom,
             token = config.token.trim(),
             displayName = config.displayName.trim().ifEmpty { "Anda" }
@@ -88,18 +98,15 @@ internal class CloudflareSpaceClient(context: Context) {
             .putString(KEY_ROOM_NAME, clean.roomName)
             .putString(KEY_TOKEN, clean.token)
             .putString(KEY_DISPLAY_NAME, clean.displayName)
+            .putBoolean("peer_replies", clean.peerReplies)
             .apply()
         return clean
     }
 
-    fun createFreshPrivateConfig(currentDisplayName: String): SpaceConfig {
-        return saveConfig(
-            SpaceConfig(
-                baseUrl = DEFAULT_SPACE_URL,
-                roomName = generatePrivateRoomId(),
-                token = generatePrivateToken(),
-                displayName = currentDisplayName.ifBlank { "Anda" }
-            )
+    fun createFreshPrivateConfig(currentConfig: SpaceConfig): SpaceConfig {
+        return currentConfig.copy(
+            roomName = generatePrivateRoomId(),
+            token = if (currentConfig.isLocal) "" else generatePrivateToken()
         )
     }
 
@@ -118,6 +125,7 @@ internal class CloudflareSpaceClient(context: Context) {
 
     suspend fun testHealth(config: SpaceConfig): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            if (config.isLocal) return@runCatching "Riwayat grup disimpan di perangkat ini"
             require(config.isConfigured) { "Masukkan URL Cloudflare Worker (https://...)" }
             val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
             val endpoint = "${config.normalizedBaseUrl}/api/health?room=$encodedRoom"
@@ -143,6 +151,7 @@ internal class CloudflareSpaceClient(context: Context) {
     suspend fun fetchMessages(config: SpaceConfig, afterId: Long = 0L): Result<List<SpaceMessage>> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (config.isLocal) return@runCatching localHistory.read(config.normalizedRoom)
                 require(config.isConfigured) { "URL Space belum diatur" }
                 val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
                 val endpoint = "${config.normalizedBaseUrl}/api/messages?room=$encodedRoom&after=$afterId&limit=100"
@@ -176,6 +185,9 @@ internal class CloudflareSpaceClient(context: Context) {
         role: String = "user"
     ): Result<SpaceMessage> = withContext(Dispatchers.IO) {
         runCatching {
+            if (config.isLocal) return@runCatching localHistory.insert(
+                config.normalizedRoom, sender, role, text, mentions
+            )
             require(config.isConfigured) { "URL Space belum diatur" }
             val endpoint = "${config.normalizedBaseUrl}/api/messages"
             val conn = openConnection(endpoint, "POST", config.token).apply {
@@ -209,6 +221,7 @@ internal class CloudflareSpaceClient(context: Context) {
 
     suspend fun deleteMessage(config: SpaceConfig, messageId: Long): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (config.isLocal) return@runCatching localHistory.delete(config.normalizedRoom, messageId)
             require(config.isConfigured) { "URL Space belum diatur" }
             val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
             val endpoint = "${config.normalizedBaseUrl}/api/messages?room=$encodedRoom&id=$messageId"
@@ -228,6 +241,7 @@ internal class CloudflareSpaceClient(context: Context) {
 
     suspend fun clearRoom(config: SpaceConfig): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (config.isLocal) return@runCatching localHistory.clear(config.normalizedRoom)
             require(config.isConfigured) { "URL Space belum diatur" }
             val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
             val endpoint = "${config.normalizedBaseUrl}/api/messages?room=$encodedRoom"
@@ -276,10 +290,10 @@ internal class CloudflareSpaceClient(context: Context) {
             requestMethod = method
             connectTimeout = 9000
             readTimeout = 12000
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "MuseMulti-Android")
-            if (DEFAULT_CLIENT_KEY.isNotBlank()) {
+            if (DEFAULT_CLIENT_KEY.isNotBlank() && endpoint.startsWith("${DEFAULT_SPACE_URL.trimEnd('/')}/api/")) {
                 setRequestProperty("X-Muse-Client", DEFAULT_CLIENT_KEY)
             }
             if (token.isNotBlank()) {

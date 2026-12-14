@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import com.museai.container.ui.MuseAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,13 +13,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 
 internal data class RoomMember(
     val account: MuseAccount,
@@ -31,7 +26,7 @@ internal data class RoomMember(
 internal class GroupRoom(
     private val scope: CoroutineScope,
     private val spaceClient: CloudflareSpaceClient,
-    private val webBridge: SpaceWebViewBridge? = null
+    private val webBridge: SpaceWebViewBridge
 ) {
     var config by mutableStateOf(spaceClient.loadConfig())
         private set
@@ -61,11 +56,17 @@ internal class GroupRoom(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
+    data class LiveReply(val member: RoomMember, val generating: Boolean, val text: String)
+
+    var liveReplies by mutableStateOf<Map<String, LiveReply>>(emptyMap())
+        private set
+    var runningAccountIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     private var pollingJob: Job? = null
-    private val activeDispatchJobs = CopyOnWriteArrayList<Job>()
-    private val accountMutexes = ConcurrentHashMap<String, Mutex>()
-    private val activeTurnCounts = ConcurrentHashMap<String, AtomicInteger>()
-    private val statusByAccount = ConcurrentHashMap<String, String>()
+    private var connectionJob: Job? = null
+    private var dispatchJob: Job? = null
+    private var roomGeneration = 0
     private var lastMessageId: Long = 0L
 
     fun isDispatchingAccount(accountId: String): Boolean = accountId in activeDispatchAccountIds
@@ -78,7 +79,12 @@ internal class GroupRoom(
     }
 
     fun updateConfig(newConfig: SpaceConfig, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        if (isSending) return
         cancelDispatch()
+        stopPolling()
+        connectionJob?.cancel()
+        roomGeneration++
+        isLoadingMessages = false
         val saved = spaceClient.saveConfig(newConfig)
         config = saved
         messages = emptyList()
@@ -92,13 +98,13 @@ internal class GroupRoom(
         }
         isTestingConnection = true
         connectionStatus = "Menguji koneksi Space..."
-        scope.launch {
+        connectionJob = scope.launch {
             val res = spaceClient.testHealth(saved)
             isTestingConnection = false
             res.onSuccess { okMsg ->
                 isConnected = true
                 connectionStatus = okMsg
-                refreshNow()
+                startPolling()
                 onResult(true, okMsg)
             }.onFailure { err ->
                 isConnected = false
@@ -110,7 +116,7 @@ internal class GroupRoom(
     }
 
     fun createNewPrivateRoom(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        val fresh = spaceClient.createFreshPrivateConfig(config.displayName)
+        val fresh = spaceClient.createFreshPrivateConfig(config)
         updateConfig(fresh, onResult)
     }
 
@@ -119,7 +125,7 @@ internal class GroupRoom(
         if (pollingJob?.isActive == true) return
         pollingJob = scope.launch {
             fetchIncremental(initial = messages.isEmpty())
-            while (isActive) {
+            while (isActive && !config.isLocal) {
                 delay(2500L)
                 fetchIncremental(initial = false)
             }
@@ -132,47 +138,35 @@ internal class GroupRoom(
     }
 
     fun cancelDispatch() {
-        activeDispatchJobs.forEach { it.cancel() }
-        activeDispatchJobs.clear()
-        activeTurnCounts.clear()
-        statusByAccount.clear()
-        dispatchStatus = null
-        activeDispatchAccountIds = emptySet()
+        dispatchJob?.cancel()
     }
 
     fun refreshNow() {
-        if (!config.isConfigured) return
-        scope.launch {
-            lastMessageId = 0L
-            fetchIncremental(initial = true)
-        }
+        stopPolling()
+        lastMessageId = 0L
+        if (config.isLocal && messages.isNotEmpty()) return
+        startPolling()
     }
 
     private suspend fun fetchIncremental(initial: Boolean) {
-        if (!config.isConfigured) return
+        val activeConfig = config
+        val generation = roomGeneration
         if (initial) isLoadingMessages = true
-        val res = spaceClient.fetchMessages(config, afterId = if (initial) 0L else lastMessageId)
-        if (initial) isLoadingMessages = false
-        res.onSuccess { fetched ->
-            isConnected = true
-            if (errorMessage?.contains("memuat", ignoreCase = true) == true) {
-                errorMessage = null
-            }
-            if (initial) {
-                messages = fetched
-            } else if (fetched.isNotEmpty()) {
-                val existingIds = messages.map { it.id }.toHashSet()
-                val appended = fetched.filter { it.id !in existingIds }
-                if (appended.isNotEmpty()) {
-                    messages = (messages + appended).takeLast(200)
+        try {
+            val result = spaceClient.fetchMessages(activeConfig, if (initial) 0L else lastMessageId)
+            if (generation != roomGeneration) return
+            result.onSuccess { fetched ->
+                isConnected = true
+                lastMessageId = maxOf(lastMessageId, fetched.maxOfOrNull { it.id } ?: 0L)
+                if (fetched.isNotEmpty()) {
+                    messages = (messages + fetched).distinctBy { it.id }.sortedBy { it.id }.takeLast(200)
                 }
-            }
-            lastMessageId = messages.maxOfOrNull { it.id } ?: lastMessageId
-        }.onFailure { err ->
-            if (initial) {
+            }.onFailure { error ->
                 isConnected = false
-                errorMessage = err.localizedMessage ?: "Gagal memuat pesan Space"
+                if (initial) errorMessage = error.localizedMessage ?: "Gagal memuat riwayat grup."
             }
+        } finally {
+            if (initial && generation == roomGeneration) isLoadingMessages = false
         }
     }
 
@@ -270,18 +264,21 @@ internal class GroupRoom(
         if (replyingTo?.id == message.id) {
             replyingTo = null
         }
-        messages = messages.filterNot { it.id == message.id }
         val activeConfig = config
+        val generation = roomGeneration
         scope.launch {
-            spaceClient.deleteMessage(activeConfig, message.id).onFailure { err ->
+            stopPolling()
+            spaceClient.deleteMessage(activeConfig, message.id).onSuccess {
+                if (generation == roomGeneration) messages = messages.filterNot { it.id == message.id }
+            }.onFailure { err ->
                 errorMessage = err.localizedMessage ?: "Gagal menghapus pesan"
-                refreshNow()
             }
+            if (generation == roomGeneration && !activeConfig.isLocal) startPolling()
         }
     }
 
     fun resendMessageToAgents(message: SpaceMessage) {
-        if (!config.isConfigured || webBridge == null) return
+        if (!config.isConfigured || isSending || dispatchJob?.isCompleted == false) return
         val mentionedMembers = if (message.mentions.isNotEmpty()) {
             val lowerSet = message.mentions.map { it.lowercase(Locale.ROOT) }.toSet()
             members.filter { it.mention.lowercase(Locale.ROOT) in lowerSet }
@@ -292,7 +289,7 @@ internal class GroupRoom(
             members.filter { it.mention.lowercase(Locale.ROOT) in typed }
         }
         val targets = mentionedMembers.ifEmpty {
-            members.filter { it.hasSavedCookie }.take(6).ifEmpty { members.take(1) }
+            members.filter { it.hasSavedCookie }
         }
         if (targets.isEmpty()) return
         errorMessage = null
@@ -301,8 +298,7 @@ internal class GroupRoom(
             targets = targets,
             roster = members,
             latestUserText = message.text,
-            replyTo = null,
-            afterMessageId = message.id
+            replyTo = null
         )
     }
 
@@ -312,47 +308,63 @@ internal class GroupRoom(
 
     fun clearHistory() {
         if (!config.isConfigured || isSending) return
+        isSending = true
+        val activeConfig = config
+        val generation = ++roomGeneration
+        stopPolling()
+        val pending = dispatchJob
         cancelDispatch()
         replyingTo = null
         scope.launch {
-            spaceClient.clearRoom(config).onSuccess {
-                messages = emptyList()
-                lastMessageId = 0L
-                errorMessage = null
-            }.onFailure { err ->
-                errorMessage = err.localizedMessage ?: "Gagal membersihkan room"
+            pending?.join()
+            try {
+                spaceClient.clearRoom(activeConfig).onSuccess {
+                    if (generation == roomGeneration) {
+                        messages = emptyList()
+                        lastMessageId = 0L
+                        errorMessage = null
+                    }
+                }.onFailure { err ->
+                    errorMessage = err.localizedMessage ?: "Gagal membersihkan grup."
+                }
+            } finally {
+                isSending = false
+                if (generation == roomGeneration) startPolling()
             }
         }
     }
 
     fun invalidate(accountId: String) {
-        if (accountId in activeDispatchAccountIds) {
-            activeDispatchAccountIds = activeDispatchAccountIds - accountId
-            if (activeDispatchAccountIds.isEmpty()) cancelDispatch()
-        }
+        if (accountId in activeDispatchAccountIds) cancelDispatch()
         members = members.filterNot { it.account.id == accountId }
         selectedIds = selectedIds - accountId
     }
 
     fun send(): String? {
-        if (!config.isConfigured) return "Atur URL Cloudflare Space terlebih dahulu."
-        if (isSending) return "Sedang mengirim pesan..."
+        if (!config.isConfigured) return "Periksa alamat HTTPS pada pengaturan grup."
+        if (isSending || dispatchJob?.isCompleted == false) return "Tunggu giliran grup selesai atau tekan Batal."
 
         val rawInput = draft.trim()
         if (rawInput.isEmpty()) return "Tulis pesan terlebih dahulu."
 
+        val typedHandles = ROOM_MENTION.findAll(rawInput).map { it.groupValues[1].lowercase(Locale.ROOT) }.toSet()
+        val unknown = typedHandles - members.map { it.mention }.toSet()
+        if (unknown.isNotEmpty()) return "Akun tidak ditemukan: ${unknown.joinToString { "@$it" }}."
         val explicitRecipients = resolvedSelectedMembers()
         val dispatchTargets = if (explicitRecipients.isNotEmpty()) {
             explicitRecipients
         } else {
-            members.filter { it.hasSavedCookie }.take(6).ifEmpty { members.take(1) }
+            members.filter { it.hasSavedCookie }
         }
 
+        if (dispatchTargets.isEmpty()) return "Login ke satu atau beberapa akun Muse dahulu."
+        if (dispatchTargets.none { it.hasSavedCookie }) return "Akun yang dipilih perlu login kembali."
+
         val replyTarget = replyingTo
-        val mentionHandles = explicitRecipients.map { it.mention }
+        val mentionHandles = dispatchTargets.map { it.mention }
         val bodyText = buildString {
             val missingPrefix = explicitRecipients
-                .filter { member -> !rawInput.contains("@${member.mention}", ignoreCase = true) }
+                .filter { member -> member.mention !in typedHandles }
                 .joinToString(" ") { "@${it.mention}" }
             if (missingPrefix.isNotEmpty()) {
                 append(missingPrefix)
@@ -374,6 +386,7 @@ internal class GroupRoom(
         replyingTo = null
 
         val activeConfig = config
+        val previousSelection = explicitRecipients.map { it.account.id }.toSet()
         val currentRoster = members
 
         scope.launch {
@@ -389,46 +402,25 @@ internal class GroupRoom(
                 if (messages.none { it.id == created.id }) {
                     messages = (messages + created).takeLast(200)
                 }
-                lastMessageId = maxOf(lastMessageId, created.id)
                 isConnected = true
 
-                if (webBridge != null && dispatchTargets.isNotEmpty()) {
-                    launchParallelAgentRelay(
+                launchParallelAgentRelay(
                         activeConfig = activeConfig,
                         targets = dispatchTargets,
                         roster = currentRoster,
                         latestUserText = bodyText,
-                        replyTo = replyTarget,
-                        afterMessageId = created.id
-                    )
-                }
+                        replyTo = replyTarget
+                )
             }.onFailure { err ->
-                draft = rawInput
-                replyingTo = replyTarget
+                if (draft.isBlank()) {
+                    draft = rawInput
+                    selectedIds = previousSelection
+                    replyingTo = replyTarget
+                }
                 errorMessage = err.localizedMessage ?: "Gagal mengirim pesan ke Space"
             }
         }
         return null
-    }
-
-    private fun publishAggregateStatus() {
-        val activeIds = activeTurnCounts.entries
-            .filter { it.value.get() > 0 }
-            .map { it.key }
-            .toSet()
-        activeDispatchAccountIds = activeIds
-        val activeMembers = members.filter { it.account.id in activeIds }
-        dispatchStatus = when (activeMembers.size) {
-            0 -> null
-            1 -> {
-                val only = activeMembers.first()
-                statusByAccount[only.account.id] ?: "${only.account.label} sedang menjawab..."
-            }
-            else -> {
-                val names = activeMembers.joinToString(", ") { it.account.label }
-                "Berjalan paralel (${activeMembers.size} akun): $names"
-            }
-        }
     }
 
     private fun launchParallelAgentRelay(
@@ -436,110 +428,98 @@ internal class GroupRoom(
         targets: List<RoomMember>,
         roster: List<RoomMember>,
         latestUserText: String,
-        replyTo: SpaceMessage?,
-        afterMessageId: Long
+        replyTo: SpaceMessage?
     ) {
-        val bridge = webBridge ?: return
-        val job = scope.launch {
-            val failures = mutableListOf<String>()
-            val readyTargets = mutableListOf<RoomMember>()
-
-            for (member in targets) {
-                if (!member.hasSavedCookie) {
-                    failures.add("${member.account.label} belum login di muse.ai")
-                } else {
-                    readyTargets.add(member)
-                }
-            }
-
-            if (readyTargets.isEmpty()) {
-                if (failures.isNotEmpty()) errorMessage = failures.joinToString(" | ")
-                return@launch
-            }
-
-            val snapshotMessages = messages.toList()
-            val baselineIdForTurn = lastMessageId.coerceAtLeast(afterMessageId)
-            readyTargets.forEach { member ->
-                activeTurnCounts.computeIfAbsent(member.account.id) { AtomicInteger(0) }.incrementAndGet()
-                statusByAccount.putIfAbsent(member.account.id, "Bangun...")
-            }
-            publishAggregateStatus()
-
+        val limit = Semaphore(MAX_PARALLEL_ACCOUNTS)
+        val ready = targets.filter { it.hasSavedCookie }
+        val initialFailures = targets.filterNot { it.hasSavedCookie }.map { "${it.account.label} perlu login." }
+        val snapshot = messages.toList()
+        val generation = roomGeneration
+        activeDispatchAccountIds = ready.map { it.account.id }.toSet()
+        dispatchStatus = if (ready.isEmpty()) null else "Menunggu ${ready.size} akun Muse"
+        dispatchJob = scope.launch {
             try {
-                coroutineScope {
-                    readyTargets.map { member ->
-                        async(Dispatchers.Default) {
-                            val mutex = accountMutexes.computeIfAbsent(member.account.id) { Mutex() }
-                            try {
-                                mutex.withLock {
-                                    val turnResult = bridge.dispatchTurn(
-                                        member = member,
-                                        roomName = activeConfig.normalizedRoom,
-                                        allMembers = roster,
-                                        recentMessages = snapshotMessages,
-                                        latestUserText = latestUserText,
-                                        replyTo = replyTo,
-                                        onProgress = { status ->
-                                            statusByAccount[member.account.id] = status
-                                            scope.launch(Dispatchers.Main) { publishAggregateStatus() }
-                                        }
-                                    )
-
-                                    withContext(Dispatchers.Main) {
-                                        turnResult.onSuccess { replyText ->
-                                            fetchIncremental(initial = false)
-                                            val alreadyPosted = messages.any {
-                                                it.id > baselineIdForTurn &&
-                                                    it.role == "agent" &&
-                                                    it.sender.equals(member.account.label, ignoreCase = true)
-                                            }
-                                            if (!alreadyPosted) {
-                                                spaceClient.postMessage(
-                                                    config = activeConfig,
-                                                    sender = member.account.label,
-                                                    text = replyText,
-                                                    mentions = emptyList(),
-                                                    role = "agent"
-                                                ).onSuccess { savedReply ->
-                                                    if (messages.none { it.id == savedReply.id }) {
-                                                        messages = (messages + savedReply).takeLast(200)
-                                                    }
-                                                    lastMessageId = maxOf(lastMessageId, savedReply.id)
-                                                }.onFailure { err ->
-                                                    failures.add("${member.account.label}: ${err.localizedMessage ?: "gagal simpan ke Space"}")
-                                                }
-                                            }
-                                        }.onFailure { err ->
-                                            if (err is CancellationException) throw err
-                                            failures.add(err.localizedMessage ?: "${member.account.label} gagal menjawab")
-                                        }
-                                    }
-                                }
-                            } finally {
-                                withContext(Dispatchers.Main) {
-                                    val remaining = activeTurnCounts[member.account.id]?.decrementAndGet() ?: 0
-                                    if (remaining <= 0) {
-                                        activeTurnCounts.remove(member.account.id)
-                                        statusByAccount.remove(member.account.id)
-                                    }
-                                    publishAggregateStatus()
-                                }
+                suspend fun dispatch(
+                    member: RoomMember,
+                    text: String,
+                    quote: SpaceMessage?,
+                    peerTurn: Boolean
+                ): Pair<SpaceMessage?, String?> = limit.withPermit {
+                    val id = member.account.id
+                    runningAccountIds = runningAccountIds + id
+                    try {
+                        val result = webBridge.dispatchTurn(
+                            member = member,
+                            roomName = activeConfig.normalizedRoom,
+                            allMembers = roster.filter { it.hasSavedCookie },
+                            recentMessages = snapshot.dropLastWhile { it.role == "user" && it.text == text },
+                            latestUserText = text,
+                            replyTo = quote,
+                            allowPeerReply = activeConfig.peerReplies && !peerTurn,
+                            isPeerReply = peerTurn,
+                            onActivity = { generating, preview ->
+                                liveReplies = liveReplies + (id to LiveReply(member, generating, preview))
                             }
+                        )
+                        val response = result.getOrElse { return@withPermit null to it.message }
+                        if (generation != roomGeneration) return@withPermit null to null
+                        val stored = spaceClient.postMessage(
+                            config = activeConfig,
+                            sender = member.account.label,
+                            text = response,
+                            mentions = emptyList(),
+                            role = "agent"
+                        ).getOrElse { return@withPermit null to "${member.account.label}: ${it.message}" }
+                        if (generation == roomGeneration) {
+                            messages = (messages + stored).distinctBy { it.id }.sortedBy { it.id }.takeLast(200)
                         }
-                    }.awaitAll()
+                        stored to null
+                    } finally {
+                        runningAccountIds = runningAccountIds - id
+                        liveReplies = liveReplies - id
+                    }
                 }
-            } finally {
-                publishAggregateStatus()
-            }
 
-            if (failures.isNotEmpty()) {
-                errorMessage = failures.joinToString(" | ")
+                val results = coroutineScope {
+                    ready.map { member -> async { member to dispatch(member, latestUserText, replyTo, false) } }.awaitAll()
+                }
+                val failures = initialFailures + results.mapNotNull { it.second.second }
+                val followUps = if (activeConfig.peerReplies) {
+                    results.mapNotNull { (sender, result) ->
+                        val reply = result.first ?: return@mapNotNull null
+                        val request = parsePeerRequest(reply.text) ?: return@mapNotNull null
+                        val peer = roster.firstOrNull {
+                            it.mention == request.handle && it.account.id != sender.account.id && it.hasSavedCookie
+                        } ?: return@mapNotNull null
+                        Triple(peer, request.question, reply)
+                    }.distinctBy { it.first.account.id }.take(MAX_PARALLEL_ACCOUNTS)
+                } else emptyList()
+                activeDispatchAccountIds = followUps.map { it.first.account.id }.toSet()
+                dispatchStatus = if (followUps.isEmpty()) null else "Meneruskan pertanyaan antar-Muse"
+                val followUpErrors = coroutineScope {
+                    followUps.map { (peer, question, quote) ->
+                        async { dispatch(peer, question, quote, true).second }
+                    }.awaitAll().filterNotNull()
+                }
+                val allErrors = failures + followUpErrors
+                if (allErrors.isNotEmpty() && generation == roomGeneration) {
+                    errorMessage = allErrors.joinToString("\n")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = error.localizedMessage ?: "Percakapan grup terputus."
+            } finally {
+                activeDispatchAccountIds = emptySet()
+                runningAccountIds = emptySet()
+                liveReplies = emptyMap()
+                dispatchStatus = null
             }
         }
-        activeDispatchJobs.add(job)
-        job.invokeOnCompletion { activeDispatchJobs.remove(job) }
     }
 }
+
+private const val MAX_PARALLEL_ACCOUNTS = 5
 
 private val ROOM_MENTION = Regex("(?<![\\p{L}\\p{N}_@])@([a-zA-Z0-9_-]+)")
 private val ACTIVE_MENTION_QUERY = Regex("(^|\\s)@([a-zA-Z0-9_-]*)$")

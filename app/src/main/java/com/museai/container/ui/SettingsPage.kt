@@ -3,6 +3,7 @@ package com.museai.container.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,15 +86,55 @@ fun SettingsPage(
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp),
                     color = MuseColors.TextPrimary
                 )
-                Text(
-                    text = "Update aplikasi, preferensi, dan memori",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextSecondary
-                )
             }
         }
 
-        // Card 1: Versi & Auto-Update GitHub
+        // App preferences
+        item(key = "prefs_card", contentType = "prefs_card") {
+            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                EditorialCard(
+                    shape = RoundedCornerShape(24.dp),
+                    containerColor = MuseColors.SurfaceWhite,
+                    borderColor = MuseColors.BorderSubtle
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
+                    ) {
+                        Text(
+                            text = "Preferensi",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MuseColors.TextPrimary,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+
+                        SettingsToggleRow(
+                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
+                            title = "Bunyi Geser Kartu",
+                            subtitle = "Putar efek suara ringan saat menukar kartu akun",
+                            checked = cardSoundEnabled,
+                            onCheckedChange = onToggleCardSound
+                        )
+
+                        HorizontalDivider(
+                            color = MuseColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.MarkChatUnread,
+                            title = "Pantau Pesan Latar Belakang",
+                            subtitle = "Deteksi balasan baru pada tab RAM aktif untuk badge pesan",
+                            checked = backgroundMonitorEnabled,
+                            onCheckedChange = onToggleBackgroundMonitor
+                        )
+                    }
+                }
+            }
+        }
+
+        // Version and updates
         item(key = "update_card", contentType = "update_card") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
@@ -113,12 +154,12 @@ fun SettingsPage(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_muse_mascots),
+                                painter = painterResource(id = R.drawable.ic_launcher_foreground),
                                 contentDescription = "Nexfora Muse Multi",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
-                                    .width(72.dp)
-                                    .height(36.dp)
+                                    .size(48.dp)
+                                    .background(Color(0xFF133768), RoundedCornerShape(12.dp))
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -131,7 +172,7 @@ fun SettingsPage(
                                 )
                                 Text(
                                     text = updateStatusMessage
-                                        ?: "Terhubung ke GitHub peraja/muse-multi",
+                                        ?: "GitHub · AldiaatID/muse-multi",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (availableUpdate != null) MuseColors.AccentText else MuseColors.TextSecondary,
                                     maxLines = 2,
@@ -182,7 +223,7 @@ fun SettingsPage(
                             Surface(
                                 onClick = {
                                     val url = availableUpdate?.releasePageUrl
-                                        ?: "https://github.com/peraja/muse-multi/releases"
+                                        ?: "https://github.com/AldiaatID/muse-multi/releases"
                                     runCatching {
                                         context.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse(url))
@@ -222,52 +263,7 @@ fun SettingsPage(
             }
         }
 
-        // Card 2: Preferensi Aplikasi
-        item(key = "prefs_card", contentType = "prefs_card") {
-            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
-                    containerColor = MuseColors.SurfaceWhite,
-                    borderColor = MuseColors.BorderSubtle
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp)
-                    ) {
-                        Text(
-                            text = "Preferensi",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MuseColors.TextPrimary,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-
-                        SettingsToggleRow(
-                            icon = Icons.Rounded.VolumeUp,
-                            title = "Bunyi Geser Kartu",
-                            subtitle = "Putar efek suara ringan saat menukar kartu akun",
-                            checked = cardSoundEnabled,
-                            onCheckedChange = onToggleCardSound
-                        )
-
-                        HorizontalDivider(
-                            color = MuseColors.BorderSubtle,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-
-                        SettingsToggleRow(
-                            icon = Icons.Rounded.MarkChatUnread,
-                            title = "Pantau Pesan Latar Belakang",
-                            subtitle = "Deteksi balasan baru pada tab RAM aktif untuk badge pesan",
-                            checked = backgroundMonitorEnabled,
-                            onCheckedChange = onToggleBackgroundMonitor
-                        )
-                    }
-                }
-            }
-        }
-
-        // Card 3: Memori & Penyimpanan
+        // Memory and storage
         item(key = "memory_card", contentType = "memory_card") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(

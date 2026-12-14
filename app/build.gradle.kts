@@ -53,8 +53,8 @@ android {
         applicationId = "com.aldiaatid.nexmuse"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.5.4"
+        versionCode = 14
+        versionName = "1.5.5"
 
         buildConfigField("String", "SPACE_MASK_HEX", "\"$spaceMaskHex\"")
         buildConfigField("String", "SPACE_EP_HEX", "\"$spaceEndpointHex\"")

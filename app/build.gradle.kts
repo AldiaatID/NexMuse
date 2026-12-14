@@ -46,11 +46,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.peraja.musemulti"
+        applicationId = "com.aldiaatid.nexfora.musemulti"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.4.0"
+        versionCode = 9
+        versionName = "1.5.0"
 
         buildConfigField("String", "SPACE_MASK_HEX", "\"$spaceMaskHex\"")
         buildConfigField("String", "SPACE_EP_HEX", "\"$spaceEndpointHex\"")
@@ -71,6 +71,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".qa"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -100,6 +103,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")

@@ -889,9 +889,8 @@ private fun WalletAccountCard(
 ) {
     val (gradStart, gradEnd) = cardGradientColors(account.accentId)
     val quota = account.usageQuota
-    val weeklyText = quota?.weeklyUsedPercent?.let { used ->
-        "Sisa ${(100 - used).coerceIn(0, 100)}% • Weekly"
-    } ?: "Ketuk kartu utk cek token"
+    val remainingQuota = remainingWeeklyQuota(quota?.weeklyUsedPercent)
+    val weeklyText = remainingQuota?.let { "Sisa $it% • Weekly" } ?: "Ketuk kartu utk cek token"
     val subLine = when {
         quota?.additionalLeftText?.isNotEmpty() == true -> "Extra: ${quota.additionalLeftText}"
         quota?.weeklyResetText?.isNotEmpty() == true -> "Reset ${quota.weeklyResetText}"
@@ -1076,6 +1075,7 @@ private fun WalletAccountCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        remainingQuota?.let { WeeklyQuotaIndicator(it, onGradient = true) }
                         Text(
                             text = subLine,
                             style = MaterialTheme.typography.bodySmall,
@@ -1118,9 +1118,9 @@ private fun CompactMiniAccountTile(
     modifier: Modifier = Modifier
 ) {
     val (gradStart, _) = cardGradientColors(account.accentId)
-    val caption = account.usageQuota?.weeklyUsedPercent?.let { used ->
-        "Sisa ${(100 - used).coerceIn(0, 100)}%"
-    } ?: if (isWarmInRam) "RAM Aktif" else "${account.openCount}x"
+    val remainingQuota = remainingWeeklyQuota(account.usageQuota?.weeklyUsedPercent)
+    val caption = remainingQuota?.let { "Sisa $it%" }
+        ?: if (isWarmInRam) "RAM Aktif" else "${account.openCount}x"
 
     EditorialCard(
         onClick = onTileClick,
@@ -1211,6 +1211,11 @@ private fun CompactMiniAccountTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (remainingQuota != null) {
+                    WeeklyQuotaIndicator(remainingQuota)
+                } else {
+                    Spacer(Modifier.height(3.dp))
+                }
             }
         }
     }

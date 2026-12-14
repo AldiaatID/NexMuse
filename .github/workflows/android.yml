@@ -40,7 +40,7 @@ jobs:
           export PREVIEW_KEY_PASSWORD="$(openssl rand -hex 24)"
           trap 'rm -f keystore.properties "$keystore"' EXIT
           keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$keystore" \
-            -storepass:env PREVIEW_KEY_PASSWORD -keyalias nexfora-preview \
+            -storepass:env PREVIEW_KEY_PASSWORD -alias nexfora-preview \
             -keyalg RSA -keysize 3072 -validity 9125 -dname 'CN=Nexfora Multi Muse Preview'
           {
             printf 'storeFile=%s\n' "$keystore"

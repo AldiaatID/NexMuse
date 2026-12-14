@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, dev/nexmuse, dev/nexmuse-dark]
+    branches: [main, dev/nexmuse, dev/nexmuse-dark, dev/nexmuse-account-retry]
     tags: ['v*']
   pull_request:
     branches: [main]

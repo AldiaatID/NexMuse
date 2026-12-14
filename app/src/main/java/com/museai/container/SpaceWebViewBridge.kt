@@ -38,6 +38,7 @@ internal class SpaceWebViewBridge(
         onActivity: (generating: Boolean, text: String) -> Unit
     ): Result<String> {
         val account = member.account
+        val delivery = MuseTurnDelivery()
         try {
             val view = withContext(Dispatchers.Main.immediate) { prepareAccountWebView(account) }
                 ?: error("Sesi terisolasi ${account.label} tidak tersedia.")
@@ -68,9 +69,13 @@ internal class SpaceWebViewBridge(
             // Wait for the normal composer to expose its Send button, then click it at most once.
             val clicked = withTimeoutOrNull(2_500) {
                 while (true) {
-                    when (evaluate(view, "send", payload)?.optString("state")) {
+                    delivery.beginSend()
+                    val state = evaluate(view, "send", payload)?.optString("state")
+                    delivery.observeSend(state)
+                    when (state) {
                         "clicked" -> return@withTimeoutOrNull true
-                        null, "outside" -> return@withTimeoutOrNull false
+                        "unavailable" -> Unit
+                        else -> return@withTimeoutOrNull false
                     }
                     delay(125)
                 }
@@ -78,15 +83,20 @@ internal class SpaceWebViewBridge(
                 false
             } == true
             if (!clicked) {
-                evaluate(view, "discard", payload)
-                error("Tombol Kirim Muse tidak siap. Pesan belum terkonfirmasi.")
+                if (delivery.safeToRetry) {
+                    evaluate(view, "discard", payload)
+                    error("Tombol Kirim Muse belum siap. Pesan belum dikirim.")
+                }
+                error("Pengiriman belum terkonfirmasi. Buka chat akun Muse sebelum mengirim ulang.")
             }
             val result = readTurn(view, marker, onActivity)
             return Result.success(result)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            return Result.failure(IllegalStateException("${account.label}: ${error.message ?: "Sesi Muse terputus."}"))
+            return Result.failure(
+                MuseTurnFailure("${account.label}: ${error.message ?: "Sesi Muse terputus."}", delivery.safeToRetry)
+            )
         }
     }
 

@@ -598,6 +598,23 @@ internal fun GroupRoomPage(
                     }
                 }
 
+                val retryMembers = room.retryMembers
+                if (retryMembers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        retryMembers.forEach { member ->
+                            TextButton(
+                                onClick = { room.retryAccount(member.account.id) },
+                                enabled = room.canRetryNow && member.hasSavedCookie
+                            ) {
+                                Text("Coba ulang ${member.account.label}", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
                 val shownError = localError ?: room.errorMessage
                 if (!shownError.isNullOrBlank()) {
                     Text(

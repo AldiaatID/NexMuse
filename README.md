@@ -13,6 +13,8 @@ Aplikasi Android untuk login ke beberapa akun [Muse](https://muse.ai/) dari satu
 
 Riwayat ruang lokal tersimpan di SQLite perangkat dan WebView menyimpan sesi login sesuai kebijakan Muse. Penyimpanan lokal tidak membutuhkan VPS atau Cloudflare Worker. Mode Worker tetap tersedia untuk pengguna yang sudah memiliki endpoint dan ingin mengakses riwayat melalui endpoint itu.
 
+Jika pesan gagal sebelum tombol Kirim Muse dijalankan, Grup menawarkan **Coba ulang** untuk akun itu saja. Balasan akun lain tidak diulang. Jika klik sudah terjadi atau hasil pengiriman tidak pasti, buka chat akun Muse untuk memeriksa giliran itu. Pilihan coba ulang berlaku untuk pesan terakhir selama ruang aktif dan tidak disimpan setelah aplikasi ditutup.
+
 ## Build dan rilis
 
 Gunakan JDK 17 atau 21 dan Android SDK API 34. Jalankan:

@@ -56,6 +56,20 @@ internal class GroupRoom(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
+    private data class AccountRetry(
+        val messageId: Long,
+        val text: String,
+        val quote: SpaceMessage?,
+        val history: List<SpaceMessage>
+    )
+
+    private var accountRetries by mutableStateOf<Map<String, AccountRetry>>(emptyMap())
+    val retryMembers: List<RoomMember>
+        get() = members.filter { it.account.id in accountRetries }
+    val canRetryNow: Boolean
+        get() = !isSending && !retrying && dispatchStatus == null && activeDispatchAccountIds.isEmpty()
+    private var retrying by mutableStateOf(false)
+
     data class LiveReply(val member: RoomMember, val generating: Boolean, val text: String)
 
     var liveReplies by mutableStateOf<Map<String, LiveReply>>(emptyMap())
@@ -76,6 +90,7 @@ internal class GroupRoom(
         members = roster
         val validIds = roster.map { it.account.id }.toSet()
         selectedIds = selectedIds.intersect(validIds)
+        accountRetries = accountRetries.filterKeys { it in validIds }
     }
 
     fun updateConfig(newConfig: SpaceConfig, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
@@ -84,6 +99,7 @@ internal class GroupRoom(
         stopPolling()
         connectionJob?.cancel()
         roomGeneration++
+        accountRetries = emptyMap()
         isLoadingMessages = false
         val saved = spaceClient.saveConfig(newConfig)
         config = saved
@@ -269,7 +285,10 @@ internal class GroupRoom(
         scope.launch {
             stopPolling()
             spaceClient.deleteMessage(activeConfig, message.id).onSuccess {
-                if (generation == roomGeneration) messages = messages.filterNot { it.id == message.id }
+                if (generation == roomGeneration) {
+                    messages = messages.filterNot { it.id == message.id }
+                    accountRetries = accountRetries.filterValues { it.messageId != message.id }
+                }
             }.onFailure { err ->
                 errorMessage = err.localizedMessage ?: "Gagal menghapus pesan"
             }
@@ -293,12 +312,37 @@ internal class GroupRoom(
         }
         if (targets.isEmpty()) return
         errorMessage = null
+        accountRetries = emptyMap()
         launchParallelAgentRelay(
+            sourceMessageId = message.id,
             activeConfig = config,
             targets = targets,
             roster = members,
             latestUserText = message.text,
             replyTo = null
+        )
+    }
+
+    fun retryAccount(accountId: String) {
+        if (!config.isConfigured || !canRetryNow || retrying || dispatchJob?.isCompleted == false) return
+        val request = accountRetries[accountId] ?: return
+        val member = members.firstOrNull { it.account.id == accountId && it.hasSavedCookie } ?: return
+        if (messages.none { it.id == request.messageId }) {
+            accountRetries = accountRetries - accountId
+            return
+        }
+        accountRetries = accountRetries - accountId
+        errorMessage = null
+        retrying = true
+        launchParallelAgentRelay(
+            sourceMessageId = request.messageId,
+            activeConfig = config,
+            targets = listOf(member),
+            roster = members,
+            latestUserText = request.text,
+            replyTo = request.quote,
+            history = request.history,
+            singleAccountRetry = true
         )
     }
 
@@ -311,6 +355,7 @@ internal class GroupRoom(
         isSending = true
         val activeConfig = config
         val generation = ++roomGeneration
+        accountRetries = emptyMap()
         stopPolling()
         val pending = dispatchJob
         cancelDispatch()
@@ -404,7 +449,9 @@ internal class GroupRoom(
                 }
                 isConnected = true
 
+                accountRetries = emptyMap()
                 launchParallelAgentRelay(
+                        sourceMessageId = created.id,
                         activeConfig = activeConfig,
                         targets = dispatchTargets,
                         roster = currentRoster,
@@ -424,17 +471,27 @@ internal class GroupRoom(
     }
 
     private fun launchParallelAgentRelay(
+        sourceMessageId: Long,
         activeConfig: SpaceConfig,
         targets: List<RoomMember>,
         roster: List<RoomMember>,
         latestUserText: String,
-        replyTo: SpaceMessage?
+        replyTo: SpaceMessage?,
+        history: List<SpaceMessage>? = null,
+        singleAccountRetry: Boolean = false
     ) {
         val limit = Semaphore(MAX_PARALLEL_ACCOUNTS)
         val ready = targets.filter { it.hasSavedCookie }
         val initialFailures = targets.filterNot { it.hasSavedCookie }.map { "${it.account.label} perlu login." }
-        val snapshot = messages.toList()
+        val snapshot = history ?: messages.filter { it.id < sourceMessageId }
+        val retry = AccountRetry(sourceMessageId, latestUserText, replyTo, snapshot)
         val generation = roomGeneration
+        fun rememberRetry(id: String) {
+            if (generation == roomGeneration && messages.any { it.id == sourceMessageId } &&
+                members.any { it.account.id == id }
+            ) accountRetries = accountRetries + (id to retry)
+        }
+        targets.filterNot { it.hasSavedCookie }.forEach { rememberRetry(it.account.id) }
         activeDispatchAccountIds = ready.map { it.account.id }.toSet()
         dispatchStatus = if (ready.isEmpty()) null else "Menunggu ${ready.size} akun Muse"
         dispatchJob = scope.launch {
@@ -452,16 +509,19 @@ internal class GroupRoom(
                             member = member,
                             roomName = activeConfig.normalizedRoom,
                             allMembers = roster.filter { it.hasSavedCookie },
-                            recentMessages = snapshot.dropLastWhile { it.role == "user" && it.text == text },
+                            recentMessages = snapshot,
                             latestUserText = text,
                             replyTo = quote,
-                            allowPeerReply = activeConfig.peerReplies && !peerTurn,
+                            allowPeerReply = activeConfig.peerReplies && !peerTurn && !singleAccountRetry,
                             isPeerReply = peerTurn,
                             onActivity = { generating, preview ->
                                 liveReplies = liveReplies + (id to LiveReply(member, generating, preview))
                             }
                         )
-                        val response = result.getOrElse { return@withPermit null to it.message }
+                        val response = result.getOrElse {
+                            if (!peerTurn && (it as? MuseTurnFailure)?.safeToRetry == true) rememberRetry(id)
+                            return@withPermit null to it.message
+                        }
                         if (generation != roomGeneration) return@withPermit null to null
                         val stored = spaceClient.postMessage(
                             config = activeConfig,
@@ -484,7 +544,7 @@ internal class GroupRoom(
                     ready.map { member -> async { member to dispatch(member, latestUserText, replyTo, false) } }.awaitAll()
                 }
                 val failures = initialFailures + results.mapNotNull { it.second.second }
-                val followUps = if (activeConfig.peerReplies) {
+                val followUps = if (activeConfig.peerReplies && !singleAccountRetry) {
                     results.mapNotNull { (sender, result) ->
                         val reply = result.first ?: return@mapNotNull null
                         val request = parsePeerRequest(reply.text) ?: return@mapNotNull null
@@ -510,6 +570,7 @@ internal class GroupRoom(
             } catch (error: Exception) {
                 errorMessage = error.localizedMessage ?: "Percakapan grup terputus."
             } finally {
+                retrying = false
                 activeDispatchAccountIds = emptySet()
                 runningAccountIds = emptySet()
                 liveReplies = emptyMap()

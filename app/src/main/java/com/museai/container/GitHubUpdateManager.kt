@@ -39,9 +39,10 @@ sealed interface UpdateCheckResult {
 }
 
 object GitHubUpdateManager {
-    private const val REPO_OWNER = "AldiaatID"
-    private const val REPO_NAME = "muse-multi"
-    private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
+    const val REPOSITORY = "AldiaatID/NexMuse"
+    const val RELEASES_PAGE = "https://github.com/$REPOSITORY/releases"
+    private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPOSITORY/releases/latest"
+    private const val APK_FILENAME = "NexMuse.apk"
 
     fun getInstalledVersionName(context: Context): String {
         return runCatching {
@@ -98,7 +99,7 @@ object GitHubUpdateManager {
                     for (i in 0 until assets.length()) {
                         val item = assets.optJSONObject(i) ?: continue
                         val name = item.optString("name", "")
-                        if (name == "Nexfora-Muse-Multi-$latestNumeric.apk") {
+                        if (name == APK_FILENAME) {
                             apkUrl = item.optString("browser_download_url", "")
                             apkSize = item.optLong("size", 0L)
                             apkSha256 = item.optString("digest").removePrefix("sha256:")
@@ -108,13 +109,13 @@ object GitHubUpdateManager {
                     }
                 }
 
-                if (!apkUrl.startsWith("https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/")) {
+                if (!apkUrl.startsWith("$RELEASES_PAGE/download/")) {
                     return@withContext UpdateCheckResult.Error("Rilis $tag belum memiliki file APK")
                 }
 
-                val title = json.optString("name", "").trim().ifEmpty { "Nexfora Muse Multi $tag" }
+                val title = json.optString("name", "").trim().ifEmpty { "NexMuse $tag" }
                 val notes = json.optString("body", "").trim()
-                val htmlUrl = json.optString("html_url", "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest")
+                val htmlUrl = json.optString("html_url", "$RELEASES_PAGE/latest")
 
                 UpdateCheckResult.Available(
                     AppUpdateInfo(
@@ -144,7 +145,7 @@ object GitHubUpdateManager {
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             updatesDir.listFiles()?.forEach { it.delete() }
-            val outFile = File(updatesDir, "Nexfora-Muse-Multi-${info.latestVersion}.apk")
+            val outFile = File(updatesDir, APK_FILENAME)
             val temporary = File(updatesDir, "download.part")
 
             var currentUrl = info.apkUrl
@@ -231,7 +232,7 @@ object GitHubUpdateManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             Toast.makeText(
                 context,
-                "Aktifkan 'Izinkan dari sumber ini' untuk Nexfora Muse Multi, lalu tekan Pasang lagi.",
+                "Aktifkan 'Izinkan dari sumber ini' untuk NexMuse, lalu tekan Pasang lagi.",
                 Toast.LENGTH_LONG
             ).show()
             val settingsIntent = Intent(

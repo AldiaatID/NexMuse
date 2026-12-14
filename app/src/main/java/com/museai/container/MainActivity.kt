@@ -831,7 +831,7 @@ class MainActivity : ComponentActivity() {
                     if (manual) {
                         Toast.makeText(
                             this@MainActivity,
-                            "Nexfora Muse Multi sudah versi terbaru (v${result.currentVersion})",
+                            getString(R.string.app_up_to_date, getString(R.string.app_name), result.currentVersion),
                             Toast.LENGTH_SHORT
                         ).show()
                     }

@@ -22,6 +22,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.webkit.ProfileStore
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.museai.container.ui.MuseAccount
@@ -37,12 +38,24 @@ class MuseWebViewManager {
     private val progressCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val usageCallbacks = mutableMapOf<String, (MuseUsageQuota, Boolean) -> Unit>()
     private val syncFailedCallbacks = mutableMapOf<String, () -> Unit>()
+    private var darkModeEnabled = false
     private val rendererGoneCallbacks = mutableMapOf<String, () -> Unit>()
     private val identityCallbacks = mutableMapOf<String, (String) -> Unit>()
     private val sessionStatusCallbacks = mutableMapOf<String, (String?, String?, Boolean) -> Unit>()
     private val incomingMessageCallbacks = mutableMapOf<String, (String) -> Unit>()
     private val approvalsCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val scheduledTasksCallbacks = mutableMapOf<String, (List<String>) -> Unit>()
+
+    fun setDarkMode(enabled: Boolean) {
+        darkModeEnabled = enabled
+        cachedWebViews.values.forEach(::applyDarkMode)
+    }
+
+    private fun applyDarkMode(webView: WebView) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, darkModeEnabled)
+        }
+    }
 
     fun setAccountEventCallbacks(
         accountId: String,
@@ -184,6 +197,8 @@ class MuseWebViewManager {
                 builtInZoomControls = true
                 displayZoomControls = false
             }
+
+            applyDarkMode(this)
 
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 val usageBridge = MuseUsageBridge(context.applicationContext, account.id)

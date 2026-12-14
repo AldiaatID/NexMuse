@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -42,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,12 +58,14 @@ fun SettingsPage(
     availableUpdate: AppUpdateInfo?,
     isCheckingUpdate: Boolean,
     updateStatusMessage: String?,
+    darkModeEnabled: Boolean,
     cardSoundEnabled: Boolean,
     backgroundMonitorEnabled: Boolean,
     warmCount: Int,
     profileStorageBytes: Long,
     onCheckUpdateClick: () -> Unit,
     onDownloadUpdate: () -> Unit,
+    onToggleDarkMode: (Boolean) -> Unit,
     onToggleCardSound: (Boolean) -> Unit,
     onToggleBackgroundMonitor: (Boolean) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
@@ -152,7 +156,7 @@ fun SettingsPage(
                                 },
                                 enabled = !isCheckingUpdate,
                                 shape = CircleShape,
-                                color = if (availableUpdate != null) MuseColors.Accent else MuseColors.TextPrimary,
+                                color = if (availableUpdate != null) MuseColors.Accent else MuseColors.NeutralAction,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Row(
@@ -242,6 +246,19 @@ fun SettingsPage(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MuseColors.TextPrimary,
                             modifier = Modifier.padding(bottom = 8.dp)
+                        )
+
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.DarkMode,
+                            title = "Mode Gelap",
+                            subtitle = "Gunakan tampilan gelap di NexMuse",
+                            checked = darkModeEnabled,
+                            onCheckedChange = onToggleDarkMode
+                        )
+
+                        HorizontalDivider(
+                            color = MuseColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 8.dp)
                         )
 
                         SettingsToggleRow(
@@ -348,7 +365,7 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -390,7 +407,7 @@ private fun SettingsToggleRow(
 
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = MuseColors.Accent,

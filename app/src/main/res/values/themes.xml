@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MuseMulti" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.MuseMulti.Base" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/canvas_bg</item>
         <item name="android:statusBarColor">@color/canvas_bg</item>
         <item name="android:navigationBarColor">@color/nav_light</item>
@@ -9,4 +9,13 @@
 
     <color name="canvas_bg">#F4F6FA</color>
     <color name="nav_light">#FFFFFF</color>
+    <style name="Theme.MuseMulti.Dark.Base" parent="Theme.MuseMulti.Base">
+        <item name="android:windowBackground">#10141D</item>
+        <item name="android:statusBarColor">#10141D</item>
+        <item name="android:navigationBarColor">#181F2B</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.MuseMulti" parent="Theme.MuseMulti.Base" />
+    <style name="Theme.MuseMulti.Dark" parent="Theme.MuseMulti.Dark.Base" />
 </resources>

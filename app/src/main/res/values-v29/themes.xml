@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MuseMulti" parent="Theme.MuseMulti.Base">
+        <item name="android:isLightTheme">true</item>
+    </style>
+    <style name="Theme.MuseMulti.Dark" parent="Theme.MuseMulti.Dark.Base">
+        <item name="android:isLightTheme">false</item>
+    </style>
+</resources>

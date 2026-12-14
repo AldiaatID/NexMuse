@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, dev/nexmuse, dev/nexmuse-update]
+    branches: [main, dev/nexmuse, dev/nexmuse-dark]
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -25,6 +25,16 @@ jobs:
           packages: platforms;android-34 build-tools;34.0.0
       - run: node --test tests/muse-group.test.cjs
       - run: bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Report Android lint errors
+        if: failure()
+        shell: bash
+        run: |
+          for variant in debug release; do
+            report="app/build/intermediates/lint_intermediate_text_report/$variant/lintReport${variant^}/lint-results-$variant.txt"
+            if [[ -f "$report" ]]; then
+              grep -A 2 'Error:' "$report" || true
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: NexMuse-QA
@@ -70,7 +80,7 @@ jobs:
           path: dist/NexMuse.apk
 
       - name: Build the unsigned review APK
-        if: github.ref == 'refs/heads/dev/nexmuse-update'
+        if: github.ref == 'refs/heads/dev/nexmuse-dark'
         shell: bash
         run: |
           set -euo pipefail
@@ -82,7 +92,7 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/dev/nexmuse-update'
+        if: github.ref == 'refs/heads/dev/nexmuse-dark'
         with:
           name: NexMuse-Unsigned-Review
           path: app/build/outputs/apk/release/app-release-unsigned.apk
